@@ -1,0 +1,7 @@
+*.xcodeproj/
+build/
+Payload/
+Weiguang.ipa
+.DS_Store
+xcuserdata/
+Resources/Assets.xcassets/AppIcon.appiconset/icon-1024*.png

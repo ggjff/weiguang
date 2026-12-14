@@ -1,0 +1,50 @@
+# 微光（Weiguang）
+
+原生 SwiftUI 微博客户端，核心版。最低 **iOS 18.4**，iOS 18 SDK（Xcode 16）构建，无第三方依赖。
+
+> 微光是独立开发的原生客户端，接口行为参考了开源项目 Cobo 文档化的 m.weibo.cn Web API；代码为 Swift 原生重写，未复制其 Kotlin 代码。界面布局语言与之相近，视觉标识（深靛蓝 + 黎明微光图标、琥珀金强调色）为微光自有。
+
+## 功能
+
+- 登录：全屏 WKWebView 走 passport.weibo.cn 网页登录，抓取 SUB 等 Cookie 存入钥匙串；登录过期（HTTP 432 / ok:-100）提示重新登录
+- 首页：推荐（containerid=102803）/ 关注（/feed/friends）双栏，下拉刷新、无限滚动、广告过滤（mark 含 WeiboAD 等）
+- 微博卡片：头像/昵称/认证、时间来源、富文本（@提及、#话题#、链接可点）、转发嵌套、九宫格图片（全屏翻页 + 双指缩放）、视频封面点开 AVPlayer 播放、转发/评论/点赞
+- 详情：全文（含长微博展开）、评论热度/时间双排序分页、评论点赞、回复评论、发评论、转发
+- 发微博：文字 + 最多 9 图（PhotosPicker 选图，逐张 uploadPic 后发布）
+- 主页：封面/头像/简介/关注·粉丝·微博数、用户时间线分页、关注/取消关注
+- 搜索：热搜榜、搜微博、搜用户
+- 深色模式与 iOS 18 图标变体（默认 / 深色 / 着色）
+
+未包含：私信、超话、通知、多账号、纯本地模式等进阶功能。
+
+## 安装（SideStore / AltStore）
+
+添加软件源：
+
+```
+https://raw.githubusercontent.com/ggjff/weiguang/main/apps.json
+```
+
+或到 Releases 下载未签名 `Weiguang.ipa` 自签安装。
+
+## 构建
+
+工程由 [XcodeGen](https://github.com/yonaskolb/XcodeGen) 生成：
+
+```bash
+brew install xcodegen
+xcodegen generate
+open Weiguang.xcodeproj
+```
+
+GitHub Actions（macos-15 + Xcode 16.x）在 push 到 main 时自动归档未签名 IPA、发布 Release 并回写 `apps.json` 软件源。
+
+## 说明
+
+- 数据接口为 m.weibo.cn 网页端 Cookie 会话，写操作带 `/api/config` 下发的 `st` 令牌。
+- 登录状态仅保存在本机钥匙串，不上传任何服务器。
+- 本项目与微博官方无关，仅供个人学习使用。
+
+## 许可证
+
+[GPL-3.0](LICENSE)

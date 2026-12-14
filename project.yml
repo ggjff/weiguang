@@ -1,0 +1,48 @@
+name: Weiguang
+options:
+  bundleIdPrefix: com.ggjff
+  deploymentTarget:
+    iOS: "18.4"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    IPHONEOS_DEPLOYMENT_TARGET: "18.4"
+    TARGETED_DEVICE_FAMILY: "1"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  Weiguang:
+    type: application
+    platform: iOS
+    deploymentTarget: "18.4"
+    sources:
+      - path: Sources
+      - path: Resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.ggjff.weiguang
+        PRODUCT_NAME: Weiguang
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SWIFT_EMIT_LOC_STRINGS: YES
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: 微光
+        CFBundleName: Weiguang
+        UILaunchStoryboardName: ""
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        NSPhotoLibraryUsageDescription: 微光需要访问相册，以便在发微博时选择要上传的图片。
+        ITSAppUsesNonExemptEncryption: false
+schemes:
+  Weiguang:
+    build:
+      targets:
+        Weiguang: all
+    run:
+      config: Debug
+    archive:
+      config: Release
