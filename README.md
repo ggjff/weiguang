@@ -59,3 +59,5 @@ GitHub Actions（macos-15 + Xcode 16.x）在 push 到 main 时自动归档未签
 [GPL-3.0](LICENSE)
 
 <!-- build retry 2026-12-14 -->
+
+<!-- build retry 2026-12-15 -->
