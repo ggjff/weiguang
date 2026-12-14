@@ -88,8 +88,9 @@ def tinted():
 
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
-    make((16, 24, 64), (52, 58, 110), (10, 14, 38), 150,
-         (255, 226, 170), (255, 190, 92)).save(OUT / "icon-1024.png")
+    # 正常（浅色）模式：白底 + 图标
+    make((255, 255, 255), (252, 246, 236), (24, 32, 72), 70,
+         (255, 196, 86), (245, 158, 44), stars=False).save(OUT / "icon-1024.png")
     make((6, 10, 34), (24, 30, 68), (4, 6, 20), 190,
          (255, 232, 186), (255, 200, 110)).save(OUT / "icon-1024-dark.png")
     tinted().save(OUT / "icon-1024-tinted.png")
