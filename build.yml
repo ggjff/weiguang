@@ -1,0 +1,136 @@
+name: Build Weiguang
+
+"on":
+  push:
+    branches: [main]
+    paths-ignore:
+      - "apps.json"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select Xcode 16
+        run: |
+          ls /Applications | grep -E '^Xcode(_16.*)?\.app$' || true
+          XCODE_APP=$(ls /Applications | grep -E '^Xcode_16.*\.app$' | sort -V | tail -n 1)
+          if [ -z "$XCODE_APP" ]; then
+            echo "No Xcode 16.x found, falling back to default Xcode"
+            XCODE_APP="Xcode.app"
+          fi
+          echo "Using $XCODE_APP"
+          sudo xcode-select -s "/Applications/$XCODE_APP"
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Generate app icons
+        run: |
+          python3 -m pip install --quiet pillow
+          python3 scripts/generate_icons.py
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate project
+        run: xcodegen generate
+
+      - name: Archive (unsigned)
+        run: |
+          xcodebuild archive \
+            -project Weiguang.xcodeproj \
+            -scheme Weiguang \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/Weiguang.xcarchive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }}
+
+      - name: Package IPA
+        run: |
+          mkdir -p Payload
+          cp -R build/Weiguang.xcarchive/Products/Applications/Weiguang.app Payload/
+          zip -r Weiguang.ipa Payload
+          ls -la Weiguang.ipa
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Weiguang-ipa
+          path: Weiguang.ipa
+
+      - name: Publish release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v0.1.0-build.${{ github.run_number }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" Weiguang.ipa --clobber
+          else
+            gh release create "$TAG" Weiguang.ipa \
+              --title "微光 $TAG" \
+              --notes "未签名 IPA，SideStore / AltStore 自签安装。最低 iOS 18.4。"
+          fi
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+
+      - name: Update SideStore source
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+          REPO: ${{ github.repository }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from datetime import datetime, timezone
+
+          tag = os.environ["TAG"]
+          run = os.environ["RUN_NUMBER"]
+          repo = os.environ["REPO"]
+          size = os.path.getsize("Weiguang.ipa")
+          now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+          download = f"https://github.com/{repo}/releases/download/{tag}/Weiguang.ipa"
+
+          with open("apps.json", encoding="utf-8") as f:
+              source = json.load(f)
+
+          app = source["apps"][0]
+          app["version"] = "0.1.0"
+          app["buildVersion"] = run
+          app["versionDate"] = now
+          app["downloadURL"] = download
+          app["size"] = size
+          app["versions"] = [{
+              "version": "0.1.0",
+              "buildVersion": run,
+              "date": now,
+              "downloadURL": download,
+              "size": size,
+              "localizedDescription": "核心版：登录、推荐/关注、详情评论、发微博、主页、搜索热搜。",
+          }]
+
+          with open("apps.json", "w", encoding="utf-8") as f:
+              json.dump(source, f, ensure_ascii=False, indent=2)
+              f.write("\n")
+          print(f"apps.json -> {download} ({size} bytes)")
+          PY
+          if git diff --quiet apps.json; then
+            echo "apps.json unchanged"
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add apps.json
+            git commit -m "Update SideStore source for $TAG [skip ci]"
+            git push
+          fi
