@@ -39,6 +39,15 @@ open Weiguang.xcodeproj
 
 GitHub Actions（macos-15 + Xcode 16.x）在 push 到 main 时自动归档未签名 IPA、发布 Release 并回写 `apps.json` 软件源。
 
+## 防风控
+
+- 请求指纹对齐 m.weibo.cn 网页版（移动 Safari UA、Referer、X-Requested-With、MWeibo-Pwa、X-XSRF-TOKEN）
+- 限速与去重：API GET 起始间隔 ≥250ms，相同 URL 并发合并为一次请求；429/5xx/网络错误指数退避重试（仅 GET）
+- Cookie 滚动：每次响应的 Set-Cookie 合并回本地会话并落盘钥匙串，避免登录态慢慢过期
+- 验证码就地过：公开接口返回 ok:-100 且带 captcha 地址时，弹 WebView 当场验证，完成后自动重试
+- 访客兜底：公开只读接口撞 HTTP 432 / ok:-100 时，改用访客身份（genvisitor2 领取，60 秒内只领一次）读取；关注流、私信、写操作等私密接口永不走访客
+- 信息流快照：首页两栏第一页落盘缓存（按账号、7 天过期），冷启动先显示快照，30 分钟内不自动刷新
+
 ## 说明
 
 - 数据接口为 m.weibo.cn 网页端 Cookie 会话，写操作带 `/api/config` 下发的 `st` 令牌。

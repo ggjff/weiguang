@@ -7,6 +7,7 @@ struct RootView: View {
 
     var body: some View {
         @Bindable var session = session
+        @Bindable var captchaGate = session.captchaGate
         Group {
             switch session.state {
             case .checking:
@@ -39,6 +40,15 @@ struct RootView: View {
             }
         }
         .animation(.spring(duration: 0.35), value: session.toast)
+        .sheet(item: $captchaGate.request, onDismiss: {
+            // Swipe-dismiss counts as cancel; a no-op after 完成/取消
+            // already resumed the gate.
+            session.captchaGate.finish(cookieHeader: nil)
+        }) { request in
+            CaptchaView(request: request) { header in
+                session.captchaGate.finish(cookieHeader: header)
+            }
+        }
         .alert("登录已过期", isPresented: $session.showReloginAlert) {
             Button("重新登录", role: .destructive) {
                 session.logout()

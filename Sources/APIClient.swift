@@ -29,11 +29,34 @@ enum APIError: LocalizedError {
 
 /// m.weibo.cn web API client. Cookie session + `st` CSRF token from
 /// /api/config (cached ~9 minutes, refreshed once on CSRF rejection).
+///
+/// Anti-risk-control measures:
+/// - request pacing (≥250 ms between GET starts) and in-flight GET dedup
+/// - exponential backoff on 429/5xx/transport errors (GETs only)
+/// - Set-Cookie rolling merged back into the stored session cookie
+/// - public GETs blocked with HTTP 432 / ok:-100 first offer an in-place
+///   captcha (via `captchaHandler`), then fall back to a visitor identity
+///   minted from visitor.passport.weibo.cn; private endpoints and POSTs
+///   never use the visitor identity.
 actor APIClient {
     private var cookie: String = ""
     private var cachedST: String = ""
     private var stFetchedAt: Date = .distantPast
     private(set) var uid: String = ""
+
+    /// Presents the captcha sheet; returns true when solved and the new
+    /// cookies have been merged back via `mergeCookies`.
+    private var captchaHandler: (@MainActor (URL) async -> Bool)?
+    /// Called (debounced) with the full cookie header after rolling
+    /// updates, so the session layer can persist it to the Keychain.
+    private var cookieRolledHandler: (@MainActor (String) -> Void)?
+    private var persistTask: Task<Void, Never>?
+
+    private var inFlightGETs: [String: Task<JSONObject, Error>] = [:]
+    private var nextRequestSlot: Date = .distantPast
+
+    private var visitorCookie: String = ""
+    private var visitorMintedAt: Date = .distantPast
 
     private let session: URLSession
     private static let userAgent =
@@ -59,11 +82,33 @@ actor APIClient {
         uid = ""
     }
 
+    func cookieHeader() -> String { cookie }
+
+    func setCaptchaHandler(_ handler: @escaping @MainActor (URL) async -> Bool) {
+        captchaHandler = handler
+    }
+
+    func setCookieRolledHandler(_ handler: @escaping @MainActor (String) -> Void) {
+        cookieRolledHandler = handler
+    }
+
+    /// Merge cookies harvested elsewhere (captcha sheet) into the session.
+    /// The st token is dropped since the session may have rotated.
+    func mergeCookies(header: String) {
+        let updates = CookieJar.parse(header)
+        guard let merged = CookieJar.merged(cookie, with: updates) else { return }
+        cookie = merged
+        cachedST = ""
+        stFetchedAt = .distantPast
+        scheduleCookiePersist(immediate: true)
+    }
+
     // MARK: - Transport
 
     private func makeRequest(_ url: URL, method: String = "GET",
                          form: [String: String]? = nil,
-                         st: String? = nil) -> URLRequest {
+                         st: String? = nil,
+                         cookieOverride: String? = nil) -> URLRequest {
         var request = URLRequest(url: url)
         request.httpMethod = method
         request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
@@ -71,8 +116,9 @@ actor APIClient {
         request.setValue("https://m.weibo.cn/", forHTTPHeaderField: "Referer")
         request.setValue("XMLHttpRequest", forHTTPHeaderField: "X-Requested-With")
         request.setValue("1", forHTTPHeaderField: "MWeibo-Pwa")
-        if !cookie.isEmpty {
-            request.setValue(cookie, forHTTPHeaderField: "Cookie")
+        let effectiveCookie = cookieOverride ?? cookie
+        if !effectiveCookie.isEmpty {
+            request.setValue(effectiveCookie, forHTTPHeaderField: "Cookie")
         }
         if let st, !st.isEmpty {
             request.setValue(st, forHTTPHeaderField: "X-XSRF-TOKEN")
@@ -96,7 +142,13 @@ actor APIClient {
         }.joined(separator: "&")
     }
 
-    private func send(_ request: URLRequest) async throws -> JSONObject {
+    /// Raw transport: returns the parsed JSON (when present) and HTTP
+    /// status without mapping errors, so GET handling can distinguish
+    /// risk-control blocks (432 / ok:-100) from ordinary failures.
+    /// `rollCookies` merges Set-Cookie updates into the login session;
+    /// visitor-identity requests must pass false.
+    private func sendRaw(_ request: URLRequest, rollCookies: Bool = true)
+        async throws -> (json: JSONObject?, status: Int) {
         let data: Data
         let response: URLResponse
         do {
@@ -104,17 +156,24 @@ actor APIClient {
         } catch {
             throw APIError.transport(error.localizedDescription)
         }
+        var status = 200
         if let http = response as? HTTPURLResponse {
-            if http.statusCode == 432 { throw APIError.needsLogin }
-            guard (200..<300).contains(http.statusCode) else {
-                throw APIError.http(http.statusCode)
+            status = http.statusCode
+            if rollCookies, let url = request.url {
+                rollCookies(from: http, url: url)
             }
         }
-        guard !data.isEmpty,
-              let object = try? JSONSerialization.jsonObject(with: data),
-              let json = object as? JSONObject else {
-            throw APIError.empty
+        let json = (try? JSONSerialization.jsonObject(with: data)) as? JSONObject
+        return (json, status)
+    }
+
+    private func send(_ request: URLRequest) async throws -> JSONObject {
+        let (json, status) = try await sendRaw(request)
+        if status == 432 { throw APIError.needsLogin }
+        guard (200..<300).contains(status) else {
+            throw APIError.http(status)
         }
+        guard let json else { throw APIError.empty }
         return json
     }
 
@@ -126,6 +185,70 @@ actor APIClient {
         }
     }
 
+    // MARK: - Cookie rolling
+
+    private func rollCookies(from http: HTTPURLResponse, url: URL) {
+        guard !cookie.isEmpty, url.host?.contains("weibo") == true else { return }
+        var fields: [String: String] = [:]
+        for (key, value) in http.allHeaderFields {
+            if let key = key as? String, let value = value as? String {
+                fields[key] = value
+            }
+        }
+        var updates: [String: String] = [:]
+        for incoming in HTTPCookie.cookies(withResponseHeaderFields: fields, for: url) {
+            guard incoming.domain.contains("weibo"),
+                  !incoming.value.isEmpty, incoming.value != "deleted" else {
+                continue
+            }
+            if let expires = incoming.expiresDate, expires < Date() { continue }
+            updates[incoming.name] = incoming.value
+        }
+        guard !updates.isEmpty,
+              let merged = CookieJar.merged(cookie, with: updates) else { return }
+        cookie = merged
+        scheduleCookiePersist(immediate: false)
+    }
+
+    private func scheduleCookiePersist(immediate: Bool) {
+        persistTask?.cancel()
+        let handler = cookieRolledHandler
+        persistTask = Task {
+            if !immediate {
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                if Task.isCancelled { return }
+            }
+            let current = cookie
+            if let handler {
+                await handler(current)
+            }
+        }
+    }
+
+    // MARK: - Pacing
+
+    /// Reserve the next request slot, ≥250 ms after the previous one,
+    /// then sleep until it arrives. Slots are reserved before sleeping
+    /// so concurrent callers stagger instead of bunching up.
+    private func pace() async {
+        let now = Date()
+        let slot = max(now, nextRequestSlot)
+        nextRequestSlot = slot.addingTimeInterval(0.25)
+        let wait = slot.timeIntervalSince(now)
+        if wait > 0 {
+            try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+        }
+    }
+
+    // MARK: - GET with dedup / backoff / captcha / visitor fallback
+
+    private enum GetOutcome {
+        case success(JSONObject)
+        /// HTTP 432 or ok:-100; captchaURL set when the body carries one.
+        case authBlocked(captchaURL: URL?)
+        case failure(APIError)
+    }
+
     private func get(_ path: String, query: [String: String] = [:]) async throws -> JSONObject {
         // Build the query manually: containerid values contain literal
         // "&" / "=" (e.g. "100103type=3&q=foo&t=0") and must be fully
@@ -135,9 +258,211 @@ actor APIClient {
             urlString += "?" + Self.formEncode(query)
         }
         guard let url = URL(string: urlString) else { throw APIError.empty }
-        let json = try await send(makeRequest(url))
-        try checkOK(json)
-        return json
+        if let existing = inFlightGETs[urlString] {
+            return try await existing.value
+        }
+        let task = Task { try await performGet(url: url, path: path, query: query) }
+        inFlightGETs[urlString] = task
+        defer { inFlightGETs[urlString] = nil }
+        return try await task.value
+    }
+
+    private func performGet(url: URL, path: String,
+                            query: [String: String]) async throws -> JSONObject {
+        let outcome = try await attemptWithBackoff(url: url, cookieOverride: nil)
+        switch outcome {
+        case .success(let json):
+            return json
+        case .failure(let error):
+            throw error
+        case .authBlocked(let captchaURL):
+            guard Self.isPublicGET(path: path, query: query) else {
+                throw APIError.needsLogin
+            }
+            // 1) Captcha in place, then one retry with the login session.
+            if let captchaURL, let handler = captchaHandler,
+               await handler(captchaURL) {
+                let retry = try await attemptGet(url: url, cookieOverride: nil)
+                if case .success(let json) = retry { return json }
+            }
+            // 2) Visitor identity fallback for public reads.
+            if let json = try await visitorFallback(url: url) {
+                return json
+            }
+            throw APIError.needsLogin
+        }
+    }
+
+    /// One GET attempt, classified. Never throws for HTTP/API errors;
+    /// transport errors come back as .failure for the backoff wrapper.
+    private func attemptGet(url: URL, cookieOverride: String?) async throws -> GetOutcome {
+        await pace()
+        let json: JSONObject?
+        let status: Int
+        do {
+            (json, status) = try await sendRaw(
+                makeRequest(url, cookieOverride: cookieOverride),
+                rollCookies: cookieOverride == nil)
+        } catch let error as APIError {
+            return .failure(error)
+        }
+        if status == 432 {
+            return .authBlocked(captchaURL: Self.captchaURL(in: json))
+        }
+        guard (200..<300).contains(status) else {
+            return .failure(.http(status))
+        }
+        guard let json else { return .failure(.empty) }
+        let ok = json.has("ok") ? json.int("ok") : 1
+        if ok == -100 {
+            return .authBlocked(captchaURL: Self.captchaURL(in: json))
+        }
+        if ok != 1 {
+            return .failure(.api(message: json.str("msg"), code: ok))
+        }
+        return .success(json)
+    }
+
+    /// Backoff for transient failures only (429 / 5xx / transport).
+    /// Auth blocks return immediately — retrying 432 with the same login
+    /// cookie only deepens the risk-control hole; the visitor path and
+    /// captcha handle those instead.
+    private func attemptWithBackoff(url: URL,
+                                    cookieOverride: String?) async throws -> GetOutcome {
+        let delays: [UInt64] = [1_000_000_000, 3_000_000_000]
+        var attempt = 0
+        while true {
+            let outcome = try await attemptGet(url: url, cookieOverride: cookieOverride)
+            guard case .failure(let error) = outcome,
+                  Self.isTransient(error), attempt < delays.count else {
+                return outcome
+            }
+            try? await Task.sleep(nanoseconds: delays[attempt])
+            attempt += 1
+        }
+    }
+
+    private static func isTransient(_ error: APIError) -> Bool {
+        switch error {
+        case .http(let code): return code == 429 || code >= 500
+        case .transport: return true
+        default: return false
+        }
+    }
+
+    private static func captchaURL(in json: JSONObject?) -> URL? {
+        guard let raw = json?.str("url"), raw.hasPrefix("http"),
+              raw.lowercased().contains("captcha") else { return nil }
+        return URL(string: raw)
+    }
+
+    /// Public reads may fall back to a visitor identity; anything tied to
+    /// the account (friends feed, messages, config, self containers)
+    /// must not. All POSTs bypass this path entirely.
+    private static func isPublicGET(path: String, query: [String: String]) -> Bool {
+        let privatePrefixes = [
+            "/feed/friends", "/feed/circle", "/message/", "/api/chat/",
+            "/api/groupchat/", "/api/config", "/api/favorites",
+            "/api/statuses/update", "/api/comments/create",
+            "/api/comments/reply", "/api/attitudes/", "/api/friendships/",
+            "/api/statuses/uploadPic", "/comment/like", "/comment/dislike",
+        ]
+        if privatePrefixes.contains(where: { path.hasPrefix($0) }) {
+            return false
+        }
+        if let containerID = query["containerid"] {
+            let privateMarkers = [
+                "231093", "230869", "selfgroupfollow",
+                "selffollowed", "selffans",
+            ]
+            if privateMarkers.contains(where: { containerID.contains($0) }) {
+                return false
+            }
+        }
+        return true
+    }
+
+    // MARK: - Visitor identity fallback
+
+    /// Retry a blocked public GET with a visitor cookie; re-mint once if
+    /// the visitor identity is rejected too. Returns nil when the visitor
+    /// path cannot produce the content either.
+    private func visitorFallback(url: URL) async throws -> JSONObject? {
+        guard let first = try? await visitorIdentity(forceNew: false) else {
+            return nil
+        }
+        let outcome = try await attemptGet(url: url, cookieOverride: first)
+        switch outcome {
+        case .success(let json):
+            return json
+        case .failure:
+            return nil
+        case .authBlocked:
+            break
+        }
+        guard let fresh = try? await visitorIdentity(forceNew: true),
+              fresh != first else {
+            return nil
+        }
+        let retry = try await attemptGet(url: url, cookieOverride: fresh)
+        if case .success(let json) = retry { return json }
+        return nil
+    }
+
+    /// Cached visitor cookie (SUB/SUBP), persisted across launches.
+    /// Minting is rate-limited to once per 60 s; a forced re-mint inside
+    /// the window returns the cached value so callers can give up.
+    private func visitorIdentity(forceNew: Bool) async throws -> String {
+        if visitorCookie.isEmpty {
+            visitorCookie = UserDefaults.standard.string(
+                forKey: "visitorCookie") ?? ""
+            let minted = UserDefaults.standard.double(forKey: "visitorMintedAt")
+            if minted > 0 {
+                visitorMintedAt = Date(timeIntervalSince1970: minted)
+            }
+        }
+        let age = Date().timeIntervalSince(visitorMintedAt)
+        if !visitorCookie.isEmpty, !forceNew { return visitorCookie }
+        if !visitorCookie.isEmpty, age < 60 { return visitorCookie }
+
+        guard let url = URL(
+            string: "https://visitor.passport.weibo.cn/visitor/genvisitor2")
+        else { throw APIError.empty }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
+        request.setValue("https://m.weibo.cn/", forHTTPHeaderField: "Referer")
+        request.setValue("application/x-www-form-urlencoded",
+                         forHTTPHeaderField: "Content-Type")
+        request.httpBody = Self.formEncode([
+            "cb": "visitor_gray_callback", "tid": "", "from": "weibo",
+        ]).data(using: .utf8)
+        await pace()
+        let data: Data
+        do {
+            (data, _) = try await session.data(for: request)
+        } catch {
+            throw APIError.transport(error.localizedDescription)
+        }
+        // JSONP: visitor_gray_callback({...})
+        guard let text = String(data: data, encoding: .utf8),
+              let open = text.firstIndex(of: "("),
+              let close = text.lastIndex(of: ")"), open < close,
+              let object = try? JSONSerialization.jsonObject(
+                  with: Data(text[text.index(after: open)..<close].utf8)),
+              let json = object as? JSONObject,
+              let payload = json.obj("data") else {
+            throw APIError.empty
+        }
+        let sub = payload.str("sub")
+        let subp = payload.str("subp")
+        guard !sub.isEmpty else { throw APIError.empty }
+        visitorCookie = subp.isEmpty ? "SUB=\(sub)" : "SUB=\(sub); SUBP=\(subp)"
+        visitorMintedAt = Date()
+        UserDefaults.standard.set(visitorCookie, forKey: "visitorCookie")
+        UserDefaults.standard.set(
+            visitorMintedAt.timeIntervalSince1970, forKey: "visitorMintedAt")
+        return visitorCookie
     }
 
     /// POST with st in form + header; refreshes st once on CSRF rejection.

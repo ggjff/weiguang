@@ -63,10 +63,33 @@ final class SessionStore {
     var showReloginAlert = false
 
     let api = APIClient()
+    let captchaGate = CaptchaGate()
     private var toastTask: Task<Void, Never>?
 
     init() {
-        Task { await restore() }
+        Task {
+            await api.setCaptchaHandler { [weak self] url in
+                guard let self else { return false }
+                return await self.presentCaptcha(url: url)
+            }
+            await api.setCookieRolledHandler { cookie in
+                Keychain.save(cookie)
+            }
+            await restore()
+        }
+    }
+
+    /// APIClient suspends here when a public GET hits a captcha wall.
+    /// Returns true when the user solved it and the refreshed cookies
+    /// were merged back into the session.
+    private func presentCaptcha(url: URL) async -> Bool {
+        let current = await api.cookieHeader()
+        guard let harvested = await captchaGate.solve(
+            url: url, cookieHeader: current) else {
+            return false
+        }
+        await api.mergeCookies(header: harvested)
+        return true
     }
 
     private func restore() async {
@@ -105,6 +128,7 @@ final class SessionStore {
 
     func logout() {
         Keychain.clear()
+        FeedSnapshotStore.clearAll()
         uid = ""
         Task { await api.setCookie("") }
         state = .loggedOut

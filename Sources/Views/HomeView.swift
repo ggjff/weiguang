@@ -17,6 +17,27 @@ final class FeedViewModel {
     private var cursor: String?
     private var cache: [Tab: (items: [Status], cursor: String?)] = [:]
 
+    private var snapshotKey: String {
+        tab == .recommend ? "recommend" : "friends"
+    }
+
+    /// Cold start: show the persisted first page immediately. Returns
+    /// true when the snapshot is fresh enough (<30 min) to skip the
+    /// automatic refresh — fewer requests, less risk-control surface.
+    /// Pull-to-refresh always fetches fresh regardless.
+    func loadSnapshot(session: SessionStore) -> Bool {
+        guard items.isEmpty,
+              let snapshot = FeedSnapshotStore.load(
+                  uid: session.uid, tab: snapshotKey) else {
+            return false
+        }
+        items = snapshot.items.map(\.status)
+        cursor = snapshot.cursor
+        hasLoaded = true
+        cache[tab] = (items, cursor)
+        return snapshot.age < 30 * 60
+    }
+
     func switchTab(_ newTab: Tab, session: SessionStore) async {
         guard newTab != tab || !hasLoaded else { return }
         cache[tab] = (items, cursor)
@@ -28,7 +49,9 @@ final class FeedViewModel {
         } else {
             items = []
             cursor = nil
-            await refresh(session: session)
+            if !loadSnapshot(session: session) {
+                await refresh(session: session)
+            }
         }
     }
 
@@ -44,6 +67,8 @@ final class FeedViewModel {
             items = page.items
             cursor = page.nextCursor
             cache[tab] = (items, cursor)
+            FeedSnapshotStore.save(uid: session.uid, tab: snapshotKey,
+                                   items: items, cursor: cursor)
         } catch {
             session.handle(error)
         }
@@ -137,7 +162,11 @@ struct HomeView: View {
             }
             .task {
                 if !model.hasLoaded {
-                    await model.refresh(session: session)
+                    // Snapshot first; auto-refresh only when it is stale
+                    // or missing.
+                    if !model.loadSnapshot(session: session) {
+                        await model.refresh(session: session)
+                    }
                 }
             }
         }

@@ -107,6 +107,23 @@ struct User: Identifiable, Hashable {
         self.avatar = avatar
     }
 
+    /// Full memberwise-style init, used by the feed snapshot cache.
+    init(id: String, name: String, avatar: String, verified: Bool,
+         verifiedType: Int, following: Bool, description: String,
+         followers: Int, friends: Int, statuses: Int, cover: String) {
+        self.id = id
+        self.name = name
+        self.avatar = avatar
+        self.verified = verified
+        self.verifiedType = verifiedType
+        self.following = following
+        self.description = description
+        self.followers = followers
+        self.friends = friends
+        self.statuses = statuses
+        self.cover = cover
+    }
+
     private static func largeCoverURL(_ raw: String) -> String {
         let trimmed = raw.trimmingCharacters(in: .whitespaces)
         guard trimmed.hasPrefix("http") else { return "" }
@@ -223,6 +240,28 @@ struct Status: Identifiable, Hashable {
         attitudes = json.int("attitudes_count")
         liked = json.bool("liked") || json.int("attitudes_status") > 0
         region = json.str("region_name")
+    }
+
+    /// Full memberwise-style init, used by the feed snapshot cache.
+    init(id: String, mid: String, textHTML: String, createdAt: String,
+         source: String, user: User?, pics: [Pic], video: VideoInfo?,
+         retweeted: StatusBox?, reposts: Int, comments: Int,
+         attitudes: Int, liked: Bool, region: String, isLongText: Bool) {
+        self.id = id
+        self.mid = mid
+        self.textHTML = textHTML
+        self.createdAt = createdAt
+        self.source = source
+        self.user = user
+        self.pics = pics
+        self.video = video
+        self.retweeted = retweeted
+        self.reposts = reposts
+        self.comments = comments
+        self.attitudes = attitudes
+        self.liked = liked
+        self.region = region
+        self.isLongText = isLongText
     }
 
     private static func pics(from json: JSONObject) -> [Pic] {
