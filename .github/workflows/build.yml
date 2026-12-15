@@ -5,7 +5,6 @@ name: Build Weiguang
     branches: [main]
     paths-ignore:
       - "apps.json"
-      - "README.md"
   workflow_dispatch:
 
 permissions:
@@ -17,7 +16,7 @@ concurrency:
 
 jobs:
   build:
-    runs-on: xcode-27
+    runs-on: macos-15-intel
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -37,7 +36,7 @@ jobs:
 
       - name: Generate app icons
         run: |
-          python3 -m pip install --quiet --break-system-packages pillow
+          python3 -m pip install --quiet pillow
           python3 scripts/generate_icons.py
 
       - name: Install XcodeGen
@@ -56,8 +55,8 @@ jobs:
             -archivePath build/Weiguang.xcarchive \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
-            CURRENT_PROJECT_VERSION=${{ github.run_number }}  \
-            MARKETING_VERSION=0.1.${{ github.run_number  }}
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            MARKETING_VERSION=0.1.${{ github.run_number }}
 
       - name: Package IPA
         run: |
@@ -107,6 +106,23 @@ jobs:
           with open("apps.json", encoding="utf-8") as f:
               source = json.load(f)
 
+          notes = ""
+          try:
+              lines = open("CHANGELOG.md", encoding="utf-8").read().splitlines()
+              started = False
+              picked = []
+              for line in lines:
+                  if line.startswith("## "):
+                      if started:
+                          break
+                      started = True
+                      continue
+                  if started and line.strip():
+                      picked.append(line.rstrip())
+              notes = "\n".join(picked).strip()
+          except OSError:
+              notes = ""
+
           app = source["apps"][0]
           app["version"] = f"0.1.{run}"
           app["buildVersion"] = run
@@ -119,7 +135,7 @@ jobs:
               "date": now,
               "downloadURL": download,
               "size": size,
-              "localizedDescription": "核心版：登录、推荐/关注、详情评论、发微博、主页、搜索热搜。",
+              "localizedDescription": notes or app.get("localizedDescription", ""),
           }]
 
           with open("apps.json", "w", encoding="utf-8") as f:
