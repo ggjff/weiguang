@@ -63,3 +63,5 @@ GitHub Actions（macos-15 + Xcode 16.x）在 push 到 main 时自动归档未签
 <!-- build retry 2026-12-15 -->
 
 <!-- build retry 2026-12-15 01:05 runner not acquired -->
+
+<!-- build retry 2026-12-15 morning -->
