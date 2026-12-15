@@ -160,7 +160,7 @@ actor APIClient {
         if let http = response as? HTTPURLResponse {
             status = http.statusCode
             if rollCookies, let url = request.url {
-                rollCookies(from: http, url: url)
+                self.rollCookies(from: http, url: url)
             }
         }
         let json = (try? JSONSerialization.jsonObject(with: data)) as? JSONObject
