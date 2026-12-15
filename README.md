@@ -2,6 +2,8 @@
 
 原生 SwiftUI 微博客户端，核心版。最低 **iOS 18.4**，iOS 18 SDK（Xcode 16）构建，无第三方依赖。
 
+更新与反馈：[Telegram 频道「叶子🍃」](https://t.me/shuyezit)
+
 > 微光是独立开发的原生客户端，接口行为参考了开源项目 Cobo 文档化的 m.weibo.cn Web API；代码为 Swift 原生重写，未复制其 Kotlin 代码。界面布局语言与之相近，视觉标识（深靛蓝 + 黎明微光图标、琥珀金强调色）为微光自有。
 
 ## 功能
