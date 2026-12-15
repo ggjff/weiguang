@@ -5,6 +5,7 @@ name: Build Weiguang
     branches: [main]
     paths-ignore:
       - "apps.json"
+      - "README.md"
   workflow_dispatch:
 
 permissions:
