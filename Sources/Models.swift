@@ -337,10 +337,19 @@ struct Status: Identifiable, Hashable {
     }
 }
 
-/// Box so Status can contain itself (retweeted) while staying a value type.
-struct StatusBox: Hashable {
+/// Reference box so Status can contain itself (retweeted): a struct box
+/// would recurse inline and give Status infinite size.
+final class StatusBox: Hashable {
     var status: Status
     init(_ status: Status) { self.status = status }
+
+    static func == (lhs: StatusBox, rhs: StatusBox) -> Bool {
+        lhs.status == rhs.status
+    }
+
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(status)
+    }
 }
 
 // MARK: - Comment
