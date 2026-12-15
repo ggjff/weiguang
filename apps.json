@@ -1,24 +1,24 @@
 {
   "apps": [
     {
-      "buildVersion": "18",
+      "buildVersion": "20",
       "bundleIdentifier": "com.ggjff.weiguang",
       "developerName": "ggjff",
-      "downloadURL": "https://github.com/ggjff/weiguang/releases/download/v0.1.18/Weiguang.ipa",
+      "downloadURL": "https://github.com/ggjff/weiguang/releases/download/v0.1.20/Weiguang.ipa",
       "iconURL": "https://raw.githubusercontent.com/ggjff/weiguang/main/Resources/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
       "localizedDescription": "原生 SwiftUI 微博客户端（核心版）：登录、推荐/关注、详情评论、发微博、主页、搜索热搜。最低 iOS 18.4。",
       "name": "微光",
       "size": 658015,
-      "version": "0.1.18",
-      "versionDate": "2026-12-15T06:38:30Z",
+      "version": "0.1.20",
+      "versionDate": "2026-12-15T06:50:44Z",
       "versions": [
         {
-          "version": "0.1.18",
-          "buildVersion": "18",
-          "date": "2026-12-15T06:38:30Z",
-          "downloadURL": "https://github.com/ggjff/weiguang/releases/download/v0.1.18/Weiguang.ipa",
+          "version": "0.1.20",
+          "buildVersion": "20",
+          "date": "2026-12-15T06:50:44Z",
+          "downloadURL": "https://github.com/ggjff/weiguang/releases/download/v0.1.20/Weiguang.ipa",
           "size": 658015,
-          "localizedDescription": "核心版：登录、推荐/关注、详情评论、发微博、主页、搜索热搜。"
+          "localizedDescription": "- 每次更新自动涨版本号\n- 源里补上图标\n- README 增加 Telegram 频道链接"
         }
       ]
     }
