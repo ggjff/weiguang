@@ -163,6 +163,7 @@ struct VideoPlayerView: View {
 /// 设置开启「视频自动播放」时，卡片内静音自动播放；点开仍进全屏播放器。
 struct InlineVideoView: View {
     var video: VideoInfo
+    var muted: Bool = true
     @State private var player: AVPlayer?
     @State private var showPlayer = false
 
@@ -175,12 +176,23 @@ struct InlineVideoView: View {
                     .overlay { ProgressView().tint(.white) }
             }
         }
-        .aspectRatio(16.0 / 9.0, contentMode: .fill)
+        .aspectRatio(video.aspect, contentMode: .fit)
         .frame(maxWidth: .infinity)
+        .background(Color.black)
         .clipped()
         .clipShape(RoundedRectangle(cornerRadius: 12))
-        .contentShape(Rectangle())
-        .onTapGesture { showPlayer = true }
+        .overlay(alignment: .top) {
+            Button {
+                showPlayer = true
+            } label: {
+                Image(systemName: "arrow.up.left.and.arrow.down.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .padding(7)
+                    .background(.black.opacity(0.45), in: Circle())
+            }
+            .padding(.top, 8)
+        }
         .fullScreenCover(isPresented: $showPlayer) {
             VideoPlayerView(urlString: video.url, title: video.title)
         }
@@ -188,7 +200,7 @@ struct InlineVideoView: View {
             if player == nil, let url = URL(string: video.url) {
                 let item = AVPlayerItem(url: url)
                 let created = AVPlayer(playerItem: item)
-                created.isMuted = true
+                created.isMuted = muted
                 player = created
                 created.play()
             }
