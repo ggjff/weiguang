@@ -593,6 +593,94 @@ actor APIClient {
         return StatusPage(items: items, nextCursor: next.isEmpty ? nil : next)
     }
 
+// MARK: - 关注分组
+
+    struct FeedGroup: Identifiable, Hashable {
+        var id: String
+        var title: String
+    }
+
+    /// 自己的关注分组。m 站无公开分组接口，走 weibo.com ajax
+    /// allGroups（同一登录 cookie），容错递归解析 gid/title。
+    func feedGroups() async throws -> [FeedGroup] {
+        let url = URL(string:
+            "https://weibo.com/ajax/feed/allGroups"
+            + "?is_new_segment=1&fetch_hot=1")!
+        var request = makeRequest(url)
+        request.setValue("https://weibo.com/",
+                         forHTTPHeaderField: "Referer")
+        let (json, status) = try await sendRaw(request)
+        guard (200..<300).contains(status), let json else {
+            throw APIError.http(status)
+        }
+        var groups: [FeedGroup] = []
+        var seen = Set<String>()
+        func walk(_ value: Any) {
+            if let dict = value as? JSONObject {
+                let gid = dict.str("gid").isEmpty
+                    ? dict.str("id") : dict.str("gid")
+                let title = dict.str("title").isEmpty
+                    ? dict.str("name") : dict.str("title")
+                // 系统分组（推荐/关注/好友圈等）不重复加入
+                let system = ["推荐", "关注", "好友圈", "最新微博",
+                              "特别关注", "互相关注"]
+                if !gid.isEmpty, !title.isEmpty,
+                   !system.contains(title),
+                   seen.insert(gid).inserted,
+                   dict.has("gid") {
+                    groups.append(FeedGroup(id: gid, title: title))
+                }
+                for v in dict.values { walk(v) }
+            } else if let array = value as? [Any] {
+                for v in array { walk(v) }
+            }
+        }
+        walk(json)
+        return groups
+    }
+
+    /// 分组时间线：先试 m 站 feed/friends 带 group_id，
+    /// 不行再走 weibo.com ajax groupstimeline。
+    func groupFeed(groupID: String,
+                   cursor: String?) async throws -> StatusPage {
+        var query = ["group_id": groupID]
+        if let cursor, !cursor.isEmpty { query["max_id"] = cursor }
+        if let json = try? await get("/feed/friends", query: query),
+           let page = parseStatuses(json), !page.items.isEmpty {
+            return page
+        }
+        var urlString = "https://weibo.com/ajax/feed/groupstimeline"
+            + "?list_id=\(groupID)&refresh=4&since_id=\(cursor ?? "")"
+            + "&count=20"
+        urlString = urlString.addingPercentEncoding(
+            withAllowedCharacters: .urlQueryAllowed) ?? urlString
+        var request = makeRequest(URL(string: urlString)!)
+        request.setValue("https://weibo.com/",
+                         forHTTPHeaderField: "Referer")
+        let (json, status) = try await sendRaw(request)
+        guard (200..<300).contains(status), let json,
+              let page = parseStatuses(json) else {
+            throw APIError.http(status)
+        }
+        return page
+    }
+
+    private func parseStatuses(_ json: JSONObject) -> StatusPage? {
+        let data = json.obj("data") ?? json
+        let rawList = data.arr("statuses").isEmpty
+            ? json.arr("statuses") : data.arr("statuses")
+        var items: [Status] = []
+        for case let raw as JSONObject in rawList {
+            if Status.isPromoted(raw) { continue }
+            if let status = Status(json: raw) { items.append(status) }
+        }
+        var next = data.str("max_id")
+        if next.isEmpty { next = data.str("since_id") }
+        if next == "0" { next = "" }
+        return StatusPage(items: items,
+                          nextCursor: next.isEmpty ? nil : next)
+    }
+
     // MARK: - Detail & comments
 
     func statusDetail(id: String) async throws -> Status {
