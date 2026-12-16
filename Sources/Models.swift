@@ -207,6 +207,14 @@ struct VideoInfo: Hashable {
     var cover: String = ""
     var url: String = ""
     var durationSec: Int = 0
+    var width: Int = 0
+    var height: Int = 0
+
+    /// 宽高比，缺失时 16:9，钳制避免竖屏视频撑太高。
+    var aspect: Double {
+        guard width > 0, height > 0 else { return 16.0 / 9.0 }
+        return min(max(Double(width) / Double(height), 0.5), 2.4)
+    }
 }
 
 // MARK: - Status
@@ -237,7 +245,8 @@ struct Status: Identifiable, Hashable {
         self.id = id
         mid = json.str("mid").isEmpty ? id : json.str("mid")
         let longText = json.obj("longText")?.str("longTextContent") ?? ""
-        textHTML = longText.isEmpty ? json.str("text") : longText
+        textHTML = !longText.isEmpty ? longText
+            : (json.str("text").isEmpty ? json.str("text_raw") : json.str("text"))
         isLongText = json.bool("isLongText") || !longText.isEmpty
         createdAt = json.str("created_at")
         source = RichText.stripHTML(json.str("source"))
@@ -324,7 +333,9 @@ struct Status: Identifiable, Hashable {
             title: page.str("page_title").isEmpty ? page.str("content1") : page.str("page_title"),
             cover: Pic.normalize(cover),
             url: stream,
-            durationSec: duration > 10_000 ? duration / 1000 : duration)
+            durationSec: duration > 10_000 ? duration / 1000 : duration,
+            width: media?.int("width") ?? page.int("width"),
+            height: media?.int("height") ?? page.int("height"))
     }
 
     /// Promoted / ad status the server injects into timelines.
