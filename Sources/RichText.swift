@@ -7,7 +7,22 @@ import SwiftUI
 /// statuses natively. Emoji markup `<span class="url-icon"><img alt="[太开心]">`
 /// collapses to its alt text, other tags are dropped, <br> becomes newline.
 enum RichText {
+    /// 富文本解析缓存：列表滑动时同一条微博反复重绘，
+    /// 解析只做一次（vvebo 列表流畅的关键之一）。
+    private final class Box { let value: AttributedString
+        init(_ v: AttributedString) { value = v } }
+    private static let cache = NSCache<NSString, Box>()
+
     static func attributed(_ html: String, linkColor: Color) -> AttributedString {
+        if let hit = cache.object(forKey: html as NSString) {
+            return hit.value
+        }
+        let parsed = parse(html, linkColor: linkColor)
+        cache.setObject(Box(parsed), forKey: html as NSString)
+        return parsed
+    }
+
+    private static func parse(_ html: String, linkColor: Color) -> AttributedString {
         var result = AttributedString()
         var rest = Substring(html)
 
