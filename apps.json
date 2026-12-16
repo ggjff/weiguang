@@ -1,17 +1,26 @@
 {
   "apps": [
     {
-      "buildVersion": "0",
+      "buildVersion": "21",
       "bundleIdentifier": "com.ggjff.weiguang",
       "developerName": "ggjff",
-      "downloadURL": "https://github.com/ggjff/weiguang/releases/download/v0.1.0-build.0/Weiguang.ipa",
+      "downloadURL": "https://github.com/ggjff/weiguang/releases/download/v0.1.21/Weiguang.ipa",
       "iconURL": "https://raw.githubusercontent.com/ggjff/weiguang/main/Resources/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
       "localizedDescription": "原生 SwiftUI 微博客户端：推荐/关注、通知、收藏、详情评论、发微博、主页、搜索热搜。最低 iOS 18.4，iOS 26+ 液态玻璃。",
       "name": "简微",
-      "size": 0,
-      "version": "0.1.0",
-      "versionDate": "2026-12-14T00:00:00Z",
-      "versions": []
+      "size": 747285,
+      "version": "0.1.21",
+      "versionDate": "2026-12-16T03:24:32Z",
+      "versions": [
+        {
+          "version": "0.1.21",
+          "buildVersion": "21",
+          "date": "2026-12-16T03:24:32Z",
+          "downloadURL": "https://github.com/ggjff/weiguang/releases/download/v0.1.21/Weiguang.ipa",
+          "size": 747285,
+          "localizedDescription": "- 改名简微、换线条版图标\n- 新增通知页：@我 / 评论 / 赞\n- 新增收藏：卡片与详情可收藏，「我」页有收藏列表\n- 关注 / 粉丝列表：个人页点关注数、粉丝数进入，可关注 / 取关\n- 新增设置页：正文字号、深色模式、图片质量、视频自动播放\n- 适配液态玻璃（iOS 26+），新 SDK 编译，最低仍 iOS 18.4"
+        }
+      ]
     }
   ],
   "identifier": "com.ggjff.weiguang.source",
