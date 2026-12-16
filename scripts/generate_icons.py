@@ -51,6 +51,7 @@ def background_mask(img):
 
 
 def with_black_background(img, mask):
+    """深色版：背景换黑，黑色线条/圆点换暖白（与知简同款白）。"""
     out = img.copy()
     w, h = out.size
     px = out.load()
@@ -59,6 +60,10 @@ def with_black_background(img, mask):
         for x in range(w):
             if mask[row + x]:
                 px[x, y] = (0, 0, 0)
+            else:
+                r, g, b = px[x, y]
+                if r < 80 and g < 80 and b < 80:
+                    px[x, y] = (252, 250, 244)
     return out
 
 
