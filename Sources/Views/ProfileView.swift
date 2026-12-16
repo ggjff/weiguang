@@ -82,21 +82,31 @@ struct ProfileView: View {
     @ViewBuilder
     private var header: some View {
         VStack(spacing: 0) {
-            AsyncImage(url: URL(string: user?.cover ?? "")) { phase in
-                Group {
-                switch phase {
-                case .success(let image):
-                    image.resizable().scaledToFill()
-                default:
-                    LinearGradient(
-                        colors: [Theme.accent, Theme.accent.opacity(0.55)],
-                        startPoint: .topLeading, endPoint: .bottomTrailing)
+            // banner 完整显示不裁切：原图 scaledToFit，
+            // 空余处用同图模糊填充。
+            Color.clear
+                .frame(height: 170)
+                .frame(maxWidth: .infinity)
+                .overlay {
+                    AsyncImage(url: URL(string: user?.cover ?? "")) { phase in
+                        switch phase {
+                        case .success(let image):
+                            ZStack {
+                                image.resizable().scaledToFill()
+                                    .blur(radius: 24)
+                                    .opacity(0.55)
+                                image.resizable().scaledToFit()
+                            }
+                        default:
+                            LinearGradient(
+                                colors: [Theme.accent,
+                                         Theme.accent.opacity(0.55)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing)
+                        }
+                    }
                 }
-                }
-            }
-            .frame(height: 130)
-            .frame(maxWidth: .infinity)
-            .clipped()
+                .clipped()
 
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .bottom) {
