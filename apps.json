@@ -5,7 +5,7 @@
       "bundleIdentifier": "com.ggjff.weiguang",
       "developerName": "ggjff",
       "downloadURL": "https://github.com/ggjff/weiguang/releases/download/v0.1.21/Weiguang.ipa",
-      "iconURL": "https://raw.githubusercontent.com/ggjff/weiguang/main/Resources/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
+      "iconURL": "https://raw.githubusercontent.com/ggjff/weiguang/main/Resources/Assets.xcassets/AppIcon.appiconset/icon-1024.png?v=v0.1.21",
       "localizedDescription": "原生 SwiftUI 微博客户端：推荐/关注、通知、收藏、详情评论、发微博、主页、搜索热搜。最低 iOS 18.4，iOS 26+ 液态玻璃。",
       "name": "简微",
       "size": 747285,
