@@ -1,17 +1,25 @@
 {
   "apps": [
     {
-      "buildVersion": "45",
+      "buildVersion": "56",
       "bundleIdentifier": "com.ggjff.weiguang",
       "developerName": "ggjff",
-      "downloadURL": "https://github.com/ggjff/weiguang/releases/download/v0.1.45/Weiguang.ipa",
-      "iconURL": "https://raw.githubusercontent.com/ggjff/weiguang/main/Resources/Assets.xcassets/AppIcon.appiconset/icon-1024.png?v=v0.1.45",
+      "downloadURL": "https://github.com/ggjff/weiguang/releases/download/v0.1.56/Weiguang.ipa",
+      "iconURL": "https://raw.githubusercontent.com/ggjff/weiguang/main/Resources/Assets.xcassets/AppIcon.appiconset/icon-1024.png?v=v0.1.56",
       "localizedDescription": "原生 SwiftUI 微博客户端：推荐/关注、通知、收藏、详情评论、发微博、主页、搜索热搜。最低 iOS 18.4，iOS 26+ 液态玻璃。",
       "name": "简微",
-      "size": 737727,
-      "version": "0.1.45",
-      "versionDate": "2026-12-16T09:07:56Z",
+      "size": 788059,
+      "version": "0.1.56",
+      "versionDate": "2026-12-16T09:55:14Z",
       "versions": [
+        {
+          "version": "0.1.56",
+          "buildVersion": "56",
+          "date": "2026-12-16T09:55:14Z",
+          "downloadURL": "https://github.com/ggjff/weiguang/releases/download/v0.1.56/Weiguang.ipa",
+          "size": 788059,
+          "localizedDescription": "- 图标线条左下角延伸到边界\n- 底部栏布局：首页/我放左下角，搜索圆按钮放右下角\n- 点搜索按钮自动延伸成底部搜索框，顶部搜索框去掉\n- 搜索展开时左侧胶囊缩为圆形（iOS 26 原生底栏逻辑）\n- 设置新增清除缓存（显示当前缓存大小）\n- 顶部栏分组新增特别关注（可勾选）\n- 选择展示分组时自建分组排前面\n- 底部 dock 形状优化：胶囊/圆按钮/搜索框统一高度与玻璃材质\n- 修复个人页 banner 仍被裁切（显式定框完整显示）\n- 修复通知为空：m 站 container 无数据时改走桌面端接口容错解析\n- 搜索圆按钮颜色与左侧胶囊统一\n- 修复分组混入非成员：分组时间线改走桌面端接口\n- 顶部栏自选面板新增已选拖动排序\n- 竖屏视频适配：按封面实测比例定框，竖屏限宽居中不再大黑边\n- 关注成功后自动弹出分组选择（只列自建分组和特别关注）\n- 深色模式图标黑线/黑点变暖白\n- 图片流畅度：内存+磁盘缓存、信息流预取，滑回秒显不转圈\n- 列表流畅度：富文本解析缓存，滑动重绘不重复解析"
+        },
         {
           "version": "0.1.45",
           "buildVersion": "45",
