@@ -7,7 +7,12 @@ enum Route: Hashable {
     case profile(uid: String)
     case profileByName(String)
     case search(String)
+    case favorites
+    case relations(uid: String, kind: APIClient.RelationKind)
+    case settings
 }
+
+extension APIClient.RelationKind: Hashable {}
 
 struct AvatarView: View {
     var url: String

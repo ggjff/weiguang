@@ -50,6 +50,7 @@ struct DetailView: View {
     @State private var replyTarget: Comment?
     @State private var sending = false
     @State private var showRepost = false
+    @State private var favoriteBusy = false
     @FocusState private var inputFocused: Bool
 
     init(status: Status, onOpen: @escaping (Route) -> Void) {
@@ -91,6 +92,15 @@ struct DetailView: View {
         .navigationTitle("微博详情")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    Task { await toggleFavorite() }
+                } label: {
+                    Image(systemName: detail.favorited
+                          ? "bookmark.fill" : "bookmark")
+                }
+                .disabled(favoriteBusy)
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     showRepost = true
@@ -172,6 +182,22 @@ struct DetailView: View {
         switch sort {
         case .hot: return maxID != nil && !(maxID ?? "").isEmpty && maxID != "0"
         case .time: return nextPage > 0
+        }
+    }
+
+    private func toggleFavorite() async {
+        guard !favoriteBusy else { return }
+        favoriteBusy = true
+        defer { favoriteBusy = false }
+        let target = !detail.favorited
+        detail.favorited = target
+        do {
+            try await session.api.setFavorited(statusID: detail.id,
+                                               favorited: !target)
+            session.showToast(target ? "已收藏" : "已取消收藏")
+        } catch {
+            detail.favorited = !target
+            session.handle(error)
         }
     }
 

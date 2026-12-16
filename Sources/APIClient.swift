@@ -372,7 +372,7 @@ actor APIClient {
         }
         if let containerID = query["containerid"] {
             let privateMarkers = [
-                "231093", "230869", "selfgroupfollow",
+                "231093", "230869", "231001", "231051", "selfgroupfollow",
                 "selffollowed", "selffans",
             ]
             if privateMarkers.contains(where: { containerID.contains($0) }) {
@@ -850,6 +850,138 @@ actor APIClient {
             }
         }
         for case let card as JSONObject in json.obj("data")?.arr("cards") ?? [] {
+            collect(card)
+        }
+        return items
+    }
+
+    // MARK: - Favorites
+
+    func setFavorited(statusID: String, favorited: Bool) async throws {
+        try await post(favorited ? "/api/favorites/destroy" : "/api/favorites/create",
+                       form: ["id": statusID])
+    }
+
+    /// 我的收藏列表。container 形状未实测登录态，按卡片流容错解析；
+    /// 第一个 container 为空时试第二个写法。
+    func favorites(page: Int) async throws -> StatusPage {
+        for containerID in ["230869_-_self_favorites", "230869"] {
+            let json = try await get("/api/container/getIndex", query: [
+                "containerid": containerID,
+                "page": "\(max(page, 1))",
+            ])
+            let parsed = parseCards(json.obj("data"))
+            if !parsed.items.isEmpty {
+                return StatusPage(items: parsed.items,
+                                  nextCursor: "\(page + 1)")
+            }
+        }
+        return StatusPage(items: [], nextCursor: nil)
+    }
+
+    // MARK: - Relations（关注 / 粉丝）
+
+    enum RelationKind { case following, fans }
+
+    func relations(uid: String, kind: RelationKind,
+                   sinceID: String?) async throws -> UserPage {
+        let marker = kind == .following ? "followers" : "fans"
+        var query = ["containerid": "231051_-_\(marker)_-_\(uid)"]
+        if let sinceID, !sinceID.isEmpty { query["since_id"] = sinceID }
+        let json = try await get("/api/container/getIndex", query: query)
+        let data = json.obj("data")
+        var users: [User] = []
+        var seen = Set<String>()
+        func collect(_ card: JSONObject) {
+            if var user = User(json: card.obj("user")), !seen.contains(user.id) {
+                if user.description.isEmpty { user.description = card.str("desc1") }
+                seen.insert(user.id)
+                users.append(user)
+            }
+            for case let group as JSONObject in card.arr("card_group") {
+                collect(group)
+            }
+            for case let sub as JSONObject in card.arr("sub_cards") {
+                collect(sub)
+            }
+        }
+        for case let card as JSONObject in data?.arr("cards") ?? [] {
+            collect(card)
+        }
+        var cursor = data?.obj("cardlistInfo")?.str("since_id") ?? ""
+        if cursor == "0" || cursor == "null" { cursor = "" }
+        return UserPage(items: users,
+                        nextCursor: users.isEmpty || cursor.isEmpty ? nil : cursor)
+    }
+
+    // MARK: - Notifications（@我 / 评论 / 赞）
+
+    enum NotificationKind { case mentions, comments, likes }
+
+    /// 消息 container 形状未实测登录态：按卡片流容错解析 mblog /
+    /// comment / user 三种卡，第一个 container 为空时试备用写法。
+    func notifications(kind: NotificationKind, page: Int) async throws -> NotificationPage {
+        let containers: [String]
+        switch kind {
+        case .mentions: containers = ["231001_-_mentions", "231001_-_mention"]
+        case .comments: containers = ["231001_-_comments", "231001_-_cmt"]
+        case .likes: containers = ["231001_-_attitudes", "231001_-_like"]
+        }
+        for containerID in containers {
+            let json = try await get("/api/container/getIndex", query: [
+                "containerid": containerID,
+                "page": "\(max(page, 1))",
+            ])
+            let items = parseNotifications(json.obj("data"))
+            if !items.isEmpty {
+                return NotificationPage(items: items, nextPage: page + 1)
+            }
+        }
+        return NotificationPage(items: [], nextPage: 0)
+    }
+
+    private func parseNotifications(_ data: JSONObject?) -> [NotificationItem] {
+        var items: [NotificationItem] = []
+        var seen = Set<String>()
+        func append(_ item: NotificationItem) {
+            guard !seen.contains(item.id) else { return }
+            seen.insert(item.id)
+            items.append(item)
+        }
+        func collect(_ card: JSONObject) {
+            if card.str("itemid").contains("is_ad_pos") { return }
+            if let mblog = card.obj("mblog"), let status = Status(json: mblog) {
+                append(NotificationItem(
+                    id: "s-\(status.id)", user: status.user,
+                    textHTML: status.textHTML, createdAt: status.createdAt,
+                    status: status, statusID: status.id))
+            } else if let commentJSON = card.obj("comment"),
+                      let comment = Comment(json: commentJSON) {
+                let statusJSON = commentJSON.obj("status") ?? card.obj("status")
+                let status = statusJSON.flatMap { Status(json: $0) }
+                append(NotificationItem(
+                    id: "c-\(comment.id)", user: comment.user,
+                    textHTML: comment.textHTML, createdAt: comment.createdAt,
+                    status: status, statusID: status?.id ?? ""))
+            } else if let user = User(json: card.obj("user")) {
+                let status = card.obj("status").flatMap { Status(json: $0) }
+                    ?? card.obj("mblog").flatMap { Status(json: $0) }
+                let text = [card.str("desc"), card.str("title_sub"),
+                            card.str("text")].first { !$0.isEmpty } ?? ""
+                append(NotificationItem(
+                    id: "u-\(user.id)-\(card.str("itemid"))-\(items.count)",
+                    user: user, textHTML: text,
+                    createdAt: card.str("created_at"),
+                    status: status, statusID: status?.id ?? ""))
+            }
+            for case let group as JSONObject in card.arr("card_group") {
+                collect(group)
+            }
+            for case let sub as JSONObject in card.arr("sub_cards") {
+                collect(sub)
+            }
+        }
+        for case let card as JSONObject in data?.arr("cards") ?? [] {
             collect(card)
         }
         return items

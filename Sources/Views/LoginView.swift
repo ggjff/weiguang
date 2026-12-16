@@ -11,7 +11,7 @@ struct LoginView: View {
                 Image(systemName: "sparkles")
                     .font(.system(size: 34))
                     .foregroundStyle(Theme.accent)
-                Text("微光")
+                Text("简微")
                     .font(.title2.weight(.bold))
                 Text("登录微博账号后即可使用，登录状态仅保存在本机钥匙串")
                     .font(.caption)

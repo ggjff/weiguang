@@ -6,6 +6,7 @@ struct ImageViewerView: View {
     var initialIndex: Int
     @Environment(\.dismiss) private var dismiss
     @State private var index: Int
+    @AppStorage(AppSettings.imageQualityKey) private var imageQuality = "large"
 
     init(pics: [Pic], initialIndex: Int) {
         self.pics = pics
@@ -18,7 +19,9 @@ struct ImageViewerView: View {
             Color.black.ignoresSafeArea()
             TabView(selection: $index) {
                 ForEach(Array(pics.enumerated()), id: \.element.id) { offset, pic in
-                    ZoomableImageView(urlString: pic.large)
+                    ZoomableImageView(urlString: Pic.sizedURL(
+                        pic.large,
+                        segment: AppSettings.imageSegment(imageQuality)))
                         .tag(offset)
                 }
             }
@@ -154,5 +157,42 @@ struct VideoPlayerView: View {
                 player = AVPlayer(url: url)
             }
         }
+    }
+}
+
+/// 设置开启「视频自动播放」时，卡片内静音自动播放；点开仍进全屏播放器。
+struct InlineVideoView: View {
+    var video: VideoInfo
+    @State private var player: AVPlayer?
+    @State private var showPlayer = false
+
+    var body: some View {
+        ZStack {
+            if let player {
+                VideoPlayer(player: player)
+            } else {
+                Rectangle().fill(Color.black.opacity(0.85))
+                    .overlay { ProgressView().tint(.white) }
+            }
+        }
+        .aspectRatio(16.0 / 9.0, contentMode: .fill)
+        .frame(maxWidth: .infinity)
+        .clipped()
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .contentShape(Rectangle())
+        .onTapGesture { showPlayer = true }
+        .fullScreenCover(isPresented: $showPlayer) {
+            VideoPlayerView(urlString: video.url, title: video.title)
+        }
+        .task {
+            if player == nil, let url = URL(string: video.url) {
+                let item = AVPlayerItem(url: url)
+                let created = AVPlayer(playerItem: item)
+                created.isMuted = true
+                player = created
+                created.play()
+            }
+        }
+        .onDisappear { player?.pause() }
     }
 }

@@ -132,8 +132,18 @@ struct ProfileView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 HStack(spacing: 22) {
-                    stat(value: user?.friends ?? 0, label: "关注")
-                    stat(value: user?.followers ?? 0, label: "粉丝")
+                    Button {
+                        onOpen(.relations(uid: uid, kind: .following))
+                    } label: {
+                        stat(value: user?.friends ?? 0, label: "关注")
+                    }
+                    .buttonStyle(.borderless)
+                    Button {
+                        onOpen(.relations(uid: uid, kind: .fans))
+                    } label: {
+                        stat(value: user?.followers ?? 0, label: "粉丝")
+                    }
+                    .buttonStyle(.borderless)
                     stat(value: user?.statuses ?? 0, label: "微博")
                 }
                 .padding(.top, 2)

@@ -19,6 +19,8 @@ targets:
     sources:
       - path: Sources
       - path: Resources
+        excludes:
+          - icon-source.png
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.ggjff.weiguang
@@ -28,14 +30,14 @@ targets:
     info:
       path: Info.plist
       properties:
-        CFBundleDisplayName: 微光
+        CFBundleDisplayName: 简微
         CFBundleName: Weiguang
         UILaunchStoryboardName: ""
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
-        NSPhotoLibraryUsageDescription: 微光需要访问相册，以便在发微博时选择要上传的图片。
+        NSPhotoLibraryUsageDescription: 简微需要访问相册，以便在发微博时选择要上传的图片。
         ITSAppUsesNonExemptEncryption: false
 schemes:
   Weiguang:

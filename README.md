@@ -1,10 +1,10 @@
-# 微光（Weiguang）
+# 简微（Weiguang）
 
-原生 SwiftUI 微博客户端，核心版。最低 **iOS 18.4**，iOS 18 SDK（Xcode 16）构建，无第三方依赖。
+原生 SwiftUI 微博客户端。最低 **iOS 18.4**，新 SDK（Xcode 26）构建，iOS 26+ 适配液态玻璃，无第三方依赖。原名微光，仓库名与 bundle id 不变。
 
 更新与反馈：[Telegram 频道「叶子🍃」](https://t.me/shuyezit)
 
-> 微光是独立开发的原生客户端，接口行为参考了开源项目 Cobo 文档化的 m.weibo.cn Web API；代码为 Swift 原生重写，未复制其 Kotlin 代码。界面布局语言与之相近，视觉标识（深靛蓝 + 黎明微光图标、琥珀金强调色）为微光自有。
+> 简微是独立开发的原生客户端，接口行为参考了开源项目 Cobo 文档化的 m.weibo.cn Web API；代码为 Swift 原生重写，未复制其 Kotlin 代码。
 
 ## 功能
 
@@ -13,11 +13,14 @@
 - 微博卡片：头像/昵称/认证、时间来源、富文本（@提及、#话题#、链接可点）、转发嵌套、九宫格图片（全屏翻页 + 双指缩放）、视频封面点开 AVPlayer 播放、转发/评论/点赞
 - 详情：全文（含长微博展开）、评论热度/时间双排序分页、评论点赞、回复评论、发评论、转发
 - 发微博：文字 + 最多 9 图（PhotosPicker 选图，逐张 uploadPic 后发布）
-- 主页：封面/头像/简介/关注·粉丝·微博数、用户时间线分页、关注/取消关注
+- 主页：封面/头像/简介/关注·粉丝·微博数、用户时间线分页、关注/取消关注；关注/粉丝数可点进列表
+- 通知：@我 / 评论 / 赞三类，点进微博详情或用户页
+- 收藏：卡片与详情可收藏/取消收藏，「我」页有收藏列表分页
+- 设置：正文字号、深色模式（跟随系统/浅色/深色）、图片质量（原图/大图/中图）、视频自动播放
 - 搜索：热搜榜、搜微博、搜用户
-- 深色模式与 iOS 18 图标变体（默认 / 深色 / 着色）
+- 深色模式与图标变体（白底默认 / 黑底深色 / 灰阶着色，由 `scripts/generate_icons.py` 以 `Resources/icon-source.png` 为源生成）
 
-未包含：私信、超话、通知、多账号、纯本地模式等进阶功能。
+未包含：私信、超话、多账号、纯本地模式等进阶功能。
 
 ## 安装（SideStore / AltStore）
 
@@ -39,7 +42,7 @@ xcodegen generate
 open Weiguang.xcodeproj
 ```
 
-GitHub Actions（macos-15 + Xcode 16.x）在 push 到 main 时自动归档未签名 IPA、发布 Release 并回写 `apps.json` 软件源。
+GitHub Actions（macos-26 / macos-26-intel 双池 + Xcode 26）在 push 到 main 时自动归档未签名 IPA、发布 Release 并回写 `apps.json` 软件源。
 
 ## 防风控
 

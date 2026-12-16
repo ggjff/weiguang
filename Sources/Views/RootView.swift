@@ -4,6 +4,7 @@ struct RootView: View {
     @Environment(SessionStore.self) private var session
     @State private var tab = 0
     @State private var showCompose = false
+    @AppStorage(AppSettings.appearanceKey) private var appearance = "system"
 
     var body: some View {
         @Bindable var session = session
@@ -15,7 +16,7 @@ struct RootView: View {
                     Image(systemName: "sparkles")
                         .font(.system(size: 44))
                         .foregroundStyle(Theme.accent)
-                    Text("微光").font(.title2.weight(.bold))
+                    Text("简微").font(.title2.weight(.bold))
                     ProgressView()
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -27,6 +28,7 @@ struct RootView: View {
             }
         }
         .tint(Theme.accent)
+        .preferredColorScheme(AppSettings.colorScheme(appearance))
         .overlay(alignment: .top) {
             if let toast = session.toast {
                 Text(toast)
@@ -65,6 +67,7 @@ struct RootView: View {
                 switch tab {
                 case 0: HomeView()
                 case 1: SearchView()
+                case 2: NotificationsView()
                 default: MeView()
                 }
             }
@@ -86,10 +89,11 @@ struct RootView: View {
             HStack(spacing: 4) {
                 tabButton(index: 0, icon: "house", filledIcon: "house.fill", title: "首页")
                 tabButton(index: 1, icon: "magnifyingglass", filledIcon: "magnifyingglass", title: "搜索")
-                tabButton(index: 2, icon: "person", filledIcon: "person.fill", title: "我")
+                tabButton(index: 2, icon: "bell", filledIcon: "bell.fill", title: "通知")
+                tabButton(index: 3, icon: "person", filledIcon: "person.fill", title: "我")
             }
             .padding(6)
-            .background(.regularMaterial, in: Capsule())
+            .glassCapsule()
             .shadow(color: .black.opacity(0.10), radius: 14, y: 4)
 
             Button {
@@ -115,7 +119,7 @@ struct RootView: View {
                 Text(title).font(.caption2)
             }
             .foregroundStyle(tab == index ? Theme.accent : .secondary)
-            .frame(width: 72, height: 48)
+            .frame(width: 58, height: 48)
             .background(tab == index
                         ? AnyShapeStyle(Theme.accent.opacity(0.14))
                         : AnyShapeStyle(Color.clear),

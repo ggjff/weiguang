@@ -180,6 +180,17 @@ struct Pic: Identifiable, Hashable {
         url.hasPrefix("//") ? "https:" + url : url
     }
 
+    /// Replace the sinaimg size segment (orj360/bmiddle/mw690/large...).
+    static func sizedURL(_ url: String, segment: String) -> String {
+        let sizes = ["orj360", "orj480", "bmiddle", "thumbnail", "thumb180",
+                     "thumb300", "mw690", "mw1024", "mw2000", "wap360",
+                     "square", "large", "original", "largest"]
+        var parts = url.components(separatedBy: "/")
+        guard parts.count >= 5, sizes.contains(parts[3]) else { return url }
+        parts[3] = segment
+        return parts.joined(separator: "/")
+    }
+
     /// sinaimg size segment (orj360/bmiddle/thumbnail/...) -> large
     static func toLargeURL(_ url: String) -> String {
         let sizes = ["orj360", "orj480", "bmiddle", "thumbnail", "thumb180",
@@ -214,6 +225,7 @@ struct Status: Identifiable, Hashable {
     var comments: Int = 0
     var attitudes: Int = 0
     var liked: Bool = false
+    var favorited: Bool = false
     var region: String = ""
     var isLongText: Bool = false
 
@@ -239,6 +251,7 @@ struct Status: Identifiable, Hashable {
         comments = json.int("comments_count")
         attitudes = json.int("attitudes_count")
         liked = json.bool("liked") || json.int("attitudes_status") > 0
+        favorited = json.bool("favorited")
         region = json.str("region_name")
     }
 
@@ -395,6 +408,27 @@ struct CommentPage {
     var items: [Comment] = []
     var maxID: String = ""
     var maxIDType: Int = 0
+    var nextPage: Int = 0
+}
+
+struct UserPage {
+    var items: [User] = []
+    var nextCursor: String?
+}
+
+/// One notification row (@我 / 评论 / 赞), parsed tolerantly from the
+/// message containers whose exact card shape is not documented.
+struct NotificationItem: Identifiable, Hashable {
+    var id: String
+    var user: User?
+    var textHTML: String = ""
+    var createdAt: String = ""
+    var status: Status?
+    var statusID: String = ""
+}
+
+struct NotificationPage {
+    var items: [NotificationItem] = []
     var nextPage: Int = 0
 }
 

@@ -20,6 +20,7 @@ struct MeView: View {
             ScrollView {
                 LazyVStack(spacing: 12) {
                     profileCard
+                    entriesCard
                     settingsCard
                 }
                 .padding(.horizontal, 12)
@@ -77,9 +78,42 @@ struct MeView: View {
         .buttonStyle(.plain)
     }
 
+    private var entriesCard: some View {
+        VStack(spacing: 0) {
+            entryRow(icon: "bookmark", title: "我的收藏") {
+                path.append(.favorites)
+            }
+            Divider().padding(.leading, 48)
+            entryRow(icon: "gearshape", title: "设置") {
+                path.append(.settings)
+            }
+        }
+        .cardStyle()
+    }
+
+    private func entryRow(icon: String, title: String,
+                          action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: icon)
+                    .foregroundStyle(Theme.accent)
+                    .frame(width: 24)
+                Text(title).foregroundStyle(.primary)
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
     private var settingsCard: some View {
         VStack(spacing: 0) {
-            row(icon: "sparkles", title: "关于微光", value: "原生 SwiftUI 微博客户端")
+            row(icon: "sparkles", title: "关于简微", value: "原生 SwiftUI 微博客户端")
             Divider().padding(.leading, 48)
             row(icon: "info.circle", title: "版本", value: version)
             Divider().padding(.leading, 48)

@@ -142,7 +142,7 @@ struct HomeView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {
-                    Text("微光")
+                    Text("简微")
                         .font(.headline)
                         .foregroundStyle(Theme.accent)
                 }
@@ -216,6 +216,12 @@ struct RouteDestination: View {
             ProfileByNameView(name: name, onOpen: onOpen)
         case .search(let query):
             SearchResultsView(query: query, onOpen: onOpen)
+        case .favorites:
+            FavoritesView(onOpen: onOpen)
+        case .relations(let uid, let kind):
+            RelationsView(uid: uid, kind: kind, onOpen: onOpen)
+        case .settings:
+            SettingsView()
         }
     }
 }

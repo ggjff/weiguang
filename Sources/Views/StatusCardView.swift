@@ -11,6 +11,9 @@ struct StatusCardView: View {
     @State private var likeCount: Int
     @State private var likeBusy = false
     @State private var showRepost = false
+    @State private var favorited: Bool
+    @State private var favoriteBusy = false
+    @AppStorage(AppSettings.fontScaleKey) private var fontScale = 1.0
 
     init(status: Status, showsActionBar: Bool = true,
          onOpen: @escaping (Route) -> Void) {
@@ -19,13 +22,14 @@ struct StatusCardView: View {
         self.onOpen = onOpen
         _liked = State(initialValue: status.liked)
         _likeCount = State(initialValue: status.attitudes)
+        _favorited = State(initialValue: status.favorited)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             header
             richText(status.textHTML)
-                .font(.body)
+                .font(AppSettings.bodyFont(scale: fontScale))
             if let retweeted = status.retweeted {
                 retweetedBlock(retweeted.status)
             }
@@ -105,7 +109,7 @@ struct StatusCardView: View {
             .buttonStyle(.plain)
 
             richText(original.textHTML)
-                .font(.subheadline)
+                .font(AppSettings.subheadlineFont(scale: fontScale))
             media(original)
         }
         .padding(10)
@@ -141,6 +145,16 @@ struct StatusCardView: View {
                          count: likeCount, active: liked) {
                 Task { await toggleLike() }
             }
+            Spacer()
+            Button {
+                Task { await toggleFavorite() }
+            } label: {
+                Image(systemName: favorited ? "bookmark.fill" : "bookmark")
+                    .foregroundStyle(favorited ? Theme.accent : .secondary)
+                    .frame(minWidth: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
         }
         .padding(.top, 2)
     }
@@ -158,6 +172,22 @@ struct StatusCardView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+
+    private func toggleFavorite() async {
+        guard !favoriteBusy else { return }
+        favoriteBusy = true
+        defer { favoriteBusy = false }
+        let target = !favorited
+        favorited = target
+        do {
+            try await session.api.setFavorited(statusID: status.id,
+                                               favorited: !target)
+            session.showToast(target ? "已收藏" : "已取消收藏")
+        } catch {
+            favorited = !target
+            session.handle(error)
+        }
     }
 
     private func toggleLike() async {
@@ -182,6 +212,11 @@ struct StatusCardView: View {
 struct ImageGridView: View {
     var pics: [Pic]
     @State private var viewerIndex: Int?
+    @AppStorage(AppSettings.imageQualityKey) private var imageQuality = "large"
+
+    private func displayURL(_ pic: Pic) -> String {
+        Pic.sizedURL(pic.large, segment: AppSettings.imageSegment(imageQuality))
+    }
 
     private var columns: Int {
         switch pics.count {
@@ -200,7 +235,7 @@ struct ImageGridView: View {
                 Button {
                     viewerIndex = index
                 } label: {
-                    AsyncImage(url: URL(string: pic.thumb)) { phase in
+                    AsyncImage(url: URL(string: displayURL(pic))) { phase in
                         Group {
                         switch phase {
                         case .success(let image):
@@ -241,8 +276,17 @@ struct ViewerSelection: Identifiable {
 struct VideoThumbView: View {
     var video: VideoInfo
     @State private var showPlayer = false
+    @AppStorage(AppSettings.videoAutoplayKey) private var videoAutoplay = false
 
     var body: some View {
+        if videoAutoplay {
+            InlineVideoView(video: video)
+        } else {
+            thumbButton
+        }
+    }
+
+    private var thumbButton: some View {
         Button {
             showPlayer = true
         } label: {
