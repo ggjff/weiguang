@@ -38,7 +38,13 @@ jobs:
           python3 scripts/generate_icons.py
 
       - name: Install XcodeGen
-        run: brew install xcodegen
+        # 直接下载官方预编译包，brew 在 Intel runner 上会源码编译卡很久。
+        run: |
+          curl -fsSL -o /tmp/xcodegen.zip \
+            https://github.com/yonaskolb/XcodeGen/releases/download/2.45.4/xcodegen.zip
+          unzip -q /tmp/xcodegen.zip -d /tmp
+          sudo cp /tmp/xcodegen/bin/xcodegen /usr/local/bin/xcodegen
+          xcodegen --version
 
       - name: Generate project
         run: xcodegen generate
