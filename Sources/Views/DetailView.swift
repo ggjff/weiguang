@@ -39,7 +39,7 @@ struct DetailView: View {
 
     @Environment(SessionStore.self) private var session
     @State private var detail: Status
-    @State private var sort: APIClient.CommentSort = .hot
+    @State private var sort: APIClient.CommentSort = .time
     @State private var comments: [Comment] = []
     @State private var maxID: String?
     @State private var maxIDType = 0
@@ -269,6 +269,7 @@ struct CommentRowView: View {
 
     @Environment(SessionStore.self) private var session
     @Environment(\.openURL) private var systemOpenURL
+    @AppStorage(AppSettings.listStyleKey) private var listStyle = "dashed"
     @State private var liked: Bool
     @State private var likeCount: Int
 
@@ -348,7 +349,7 @@ struct CommentRowView: View {
             }
         }
         .padding(12)
-        .cardStyle()
+        .listRowStyle(listStyle)
         .environment(\.openURL, OpenURLAction { url in
             if let destination = route(for: url, openExternal: { systemOpenURL($0) }) {
                 onOpen(destination)
