@@ -43,13 +43,20 @@ struct ComposeView: View {
                               spacing: 6) {
                         ForEach(Array(images.enumerated()), id: \.offset) { index, image in
                             ZStack(alignment: .topTrailing) {
-                                Image(uiImage: image)
-                                    .resizable()
-                                    .scaledToFill()
-                                    .aspectRatio(1, contentMode: .fill)
+                                Color.clear
+                                    .aspectRatio(1, contentMode: .fit)
                                     .frame(maxWidth: .infinity)
+                                    .overlay {
+                                        Image(uiImage: image)
+                                            .resizable()
+                                            .scaledToFill()
+                                            .frame(maxWidth: .infinity,
+                                                   maxHeight: .infinity)
+                                            .clipped()
+                                    }
                                     .clipped()
-                                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                                    .clipShape(RoundedRectangle(
+                                        cornerRadius: 8))
                                 Button {
                                     images.remove(at: index)
                                 } label: {

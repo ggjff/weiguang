@@ -10,6 +10,7 @@ enum Route: Hashable {
     case favorites
     case relations(uid: String, kind: APIClient.RelationKind)
     case settings
+    case notifications
 }
 
 extension APIClient.RelationKind: Hashable {}

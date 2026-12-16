@@ -3,7 +3,6 @@ import SwiftUI
 struct RootView: View {
     @Environment(SessionStore.self) private var session
     @State private var tab = 0
-    @State private var showCompose = false
     @AppStorage(AppSettings.appearanceKey) private var appearance = "system"
 
     var body: some View {
@@ -67,7 +66,6 @@ struct RootView: View {
                 switch tab {
                 case 0: HomeView()
                 case 1: SearchView()
-                case 2: NotificationsView()
                 default: MeView()
                 }
             }
@@ -77,34 +75,33 @@ struct RootView: View {
                 .padding(.horizontal, 16)
                 .padding(.bottom, 10)
         }
-        .sheet(isPresented: $showCompose) {
-            ComposeView()
-        }
     }
 
-    /// Floating pill tab bar with a round compose button, echoing the
-    /// reference layout while staying native.
+    /// Floating pill tab bar：首页/搜索/我。发帖与通知入口在「我」页。
     private var floatingTabBar: some View {
         HStack(spacing: 12) {
             HStack(spacing: 4) {
                 tabButton(index: 0, icon: "house", filledIcon: "house.fill", title: "首页")
-                tabButton(index: 1, icon: "magnifyingglass", filledIcon: "magnifyingglass", title: "搜索")
-                tabButton(index: 2, icon: "bell", filledIcon: "bell.fill", title: "通知")
-                tabButton(index: 3, icon: "person", filledIcon: "person.fill", title: "我")
+                tabButton(index: 2, icon: "person", filledIcon: "person.fill", title: "我")
             }
             .padding(6)
             .glassCapsule()
             .shadow(color: .black.opacity(0.10), radius: 14, y: 4)
 
+            // 原发帖圆按钮位置改搜索入口。
             Button {
-                showCompose = true
+                tab = 1
             } label: {
-                Image(systemName: "plus")
+                Image(systemName: "magnifyingglass")
                     .font(.title3.weight(.semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(tab == 1 ? .white : Theme.accent)
                     .frame(width: 54, height: 54)
-                    .background(Theme.accent, in: Circle())
-                    .shadow(color: .black.opacity(0.14), radius: 12, y: 4)
+                    .background(tab == 1
+                                ? AnyShapeStyle(Theme.accent)
+                                : AnyShapeStyle(Theme.card),
+                                in: Circle())
+                    .shadow(color: .black.opacity(0.14),
+                            radius: 12, y: 4)
             }
         }
     }

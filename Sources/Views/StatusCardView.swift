@@ -235,22 +235,34 @@ struct ImageGridView: View {
                 Button {
                     viewerIndex = index
                 } label: {
-                    AsyncImage(url: URL(string: displayURL(pic))) { phase in
-                        Group {
-                        switch phase {
-                        case .success(let image):
-                            image.resizable().scaledToFill()
-                        default:
-                            Rectangle().fill(Color(uiColor: .tertiarySystemFill))
-                                .overlay { ProgressView() }
+                    // 用 Color.clear 按格子宽度定尺寸，图片只做
+                    // overlay，避免大图固有尺寸撑出屏幕/重叠。
+                    Color.clear
+                        .aspectRatio(
+                            pics.count == 1 ? singleAspect(pic) : 1,
+                            contentMode: .fit)
+                        .frame(maxWidth: .infinity)
+                        .overlay {
+                            AsyncImage(
+                                url: URL(string: displayURL(pic))
+                            ) { phase in
+                                switch phase {
+                                case .success(let image):
+                                    image.resizable()
+                                        .scaledToFill()
+                                        .frame(maxWidth: .infinity,
+                                               maxHeight: .infinity)
+                                        .clipped()
+                                default:
+                                    Rectangle()
+                                        .fill(Color(uiColor:
+                                                .tertiarySystemFill))
+                                        .overlay { ProgressView() }
+                                }
+                            }
                         }
-                        }
-                    }
-                    .aspectRatio(pics.count == 1 ? singleAspect(pic) : 1,
-                                 contentMode: .fill)
-                    .frame(maxWidth: .infinity)
-                    .clipped()
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .clipped()
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
                 }
                 .buttonStyle(.plain)
             }

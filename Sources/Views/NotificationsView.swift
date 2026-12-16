@@ -2,6 +2,8 @@ import SwiftUI
 
 /// 通知页：@我 / 评论 / 赞 三类，点行进微博详情，点头像进用户页。
 struct NotificationsView: View {
+    /// 从「我」页推入时为 true，不再套自己的 NavigationStack。
+    var embedded = false
     @Environment(SessionStore.self) private var session
     @State private var path: [Route] = []
     @State private var kind: APIClient.NotificationKind = .mentions
@@ -21,7 +23,15 @@ struct NotificationsView: View {
     }
 
     var body: some View {
-        NavigationStack(path: $path) {
+        if embedded {
+            content
+        } else {
+            NavigationStack(path: $path) { content }
+        }
+    }
+
+    private var content: some View {
+        Group {
             ScrollView {
                 LazyVStack(spacing: 12) {
                     segmentedBar.padding(.top, 4)

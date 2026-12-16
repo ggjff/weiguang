@@ -80,6 +80,10 @@ struct MeView: View {
 
     private var entriesCard: some View {
         VStack(spacing: 0) {
+            entryRow(icon: "bell", title: "通知") {
+                path.append(.notifications)
+            }
+            Divider().padding(.leading, 48)
             entryRow(icon: "bookmark", title: "我的收藏") {
                 path.append(.favorites)
             }

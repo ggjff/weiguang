@@ -4,22 +4,23 @@ import SwiftUI
 @MainActor
 @Observable
 final class FeedViewModel {
-    enum Tab: String, CaseIterable {
-        case recommend = "推荐"
-        case friends = "关注"
+    /// 顶部栏一项：推荐 / 关注 / 自己的分组（id=group:<gid>）。
+    struct TabItem: Identifiable, Hashable {
+        var id: String
+        var title: String
+        static let recommend = TabItem(id: "recommend", title: "推荐")
+        static let friends = TabItem(id: "friends", title: "关注")
     }
 
-    var tab: Tab = .recommend
+    var tab: TabItem = .recommend
     private(set) var items: [Status] = []
     private(set) var isLoading = false
     private(set) var isLoadingMore = false
     private(set) var hasLoaded = false
     private var cursor: String?
-    private var cache: [Tab: (items: [Status], cursor: String?)] = [:]
+    private var cache: [String: (items: [Status], cursor: String?)] = [:]
 
-    private var snapshotKey: String {
-        tab == .recommend ? "recommend" : "friends"
-    }
+    private var snapshotKey: String { tab.id }
 
     /// Cold start: show the persisted first page immediately. Returns
     /// true when the snapshot is fresh enough (<30 min) to skip the
@@ -27,6 +28,7 @@ final class FeedViewModel {
     /// Pull-to-refresh always fetches fresh regardless.
     func loadSnapshot(session: SessionStore) -> Bool {
         guard items.isEmpty,
+              tab.id == "recommend" || tab.id == "friends",
               let snapshot = FeedSnapshotStore.load(
                   uid: session.uid, tab: snapshotKey) else {
             return false
@@ -34,15 +36,15 @@ final class FeedViewModel {
         items = snapshot.items.map(\.status)
         cursor = snapshot.cursor
         hasLoaded = true
-        cache[tab] = (items, cursor)
+        cache[tab.id] = (items, cursor)
         return snapshot.age < 30 * 60
     }
 
-    func switchTab(_ newTab: Tab, session: SessionStore) async {
+    func switchTab(_ newTab: TabItem, session: SessionStore) async {
         guard newTab != tab || !hasLoaded else { return }
-        cache[tab] = (items, cursor)
+        cache[tab.id] = (items, cursor)
         tab = newTab
-        if let cached = cache[newTab], !cached.items.isEmpty {
+        if let cached = cache[newTab.id], !cached.items.isEmpty {
             items = cached.items
             cursor = cached.cursor
             hasLoaded = true
@@ -66,9 +68,12 @@ final class FeedViewModel {
             let page = try await fetch(session: session, cursor: nil)
             items = page.items
             cursor = page.nextCursor
-            cache[tab] = (items, cursor)
-            FeedSnapshotStore.save(uid: session.uid, tab: snapshotKey,
-                                   items: items, cursor: cursor)
+            cache[tab.id] = (items, cursor)
+            if tab.id == "recommend" || tab.id == "friends" {
+                FeedSnapshotStore.save(uid: session.uid,
+                                       tab: snapshotKey,
+                                       items: items, cursor: cursor)
+            }
         } catch {
             session.handle(error)
         }
@@ -92,11 +97,16 @@ final class FeedViewModel {
     var canLoadMore: Bool { cursor != nil }
 
     private func fetch(session: SessionStore, cursor: String?) async throws -> StatusPage {
-        switch tab {
-        case .recommend:
+        switch tab.id {
+        case "recommend":
             return try await session.api.recommend(sinceID: cursor)
-        case .friends:
+        case "friends":
             return try await session.api.friendsFeed(maxID: cursor)
+        default:
+            let gid = tab.id.hasPrefix("group:")
+                ? String(tab.id.dropFirst(6)) : tab.id
+            return try await session.api.groupFeed(
+                groupID: gid, cursor: cursor)
         }
     }
 }
@@ -105,7 +115,23 @@ struct HomeView: View {
     @Environment(SessionStore.self) private var session
     @State private var model = FeedViewModel()
     @State private var path: [Route] = []
+    @State private var showTabPicker = false
     @State private var showCompose = false
+    /// 顶部栏自选：JSON 数组 [{id,title}]，默认推荐+关注。
+    @AppStorage("homeTabsJSON") private var homeTabsJSON = ""
+
+    private var homeTabs: [FeedViewModel.TabItem] {
+        if let data = homeTabsJSON.data(using: .utf8),
+           let raw = try? JSONSerialization.jsonObject(with: data)
+               as? [[String: String]], !raw.isEmpty {
+            return raw.compactMap {
+                guard let id = $0["id"], let title = $0["title"]
+                else { return nil }
+                return FeedViewModel.TabItem(id: id, title: title)
+            }
+        }
+        return [.recommend, .friends]
+    }
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -160,6 +186,9 @@ struct HomeView: View {
             .sheet(isPresented: $showCompose) {
                 ComposeView()
             }
+            .sheet(isPresented: $showTabPicker) {
+                HomeTabPickerView(selectedJSON: $homeTabsJSON)
+            }
             .task {
                 if !model.hasLoaded {
                     // Snapshot first; auto-refresh only when it is stale
@@ -172,26 +201,49 @@ struct HomeView: View {
         }
     }
 
-    /// Floating pill segmented control, echoing the reference layout.
+    /// 顶部栏：自选的推荐/关注/分组，可横滑，长按或点右侧
+    /// 按钮打开自选面板。
     private var segmentedBar: some View {
         HStack(spacing: 4) {
-            ForEach(FeedViewModel.Tab.allCases, id: \.self) { tab in
-                Button {
-                    Task { await model.switchTab(tab, session: session) }
-                } label: {
-                    Text(tab.rawValue)
-                        .font(.subheadline.weight(model.tab == tab ? .semibold : .regular))
-                        .foregroundStyle(model.tab == tab ? .primary : .secondary)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
-                        .background(
-                            model.tab == tab
-                                ? AnyShapeStyle(Theme.retweetBackground)
-                                : AnyShapeStyle(Color.clear),
-                            in: Capsule())
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 4) {
+                    ForEach(homeTabs) { tab in
+                        Button {
+                            Task {
+                                await model.switchTab(
+                                    tab, session: session)
+                            }
+                        } label: {
+                            Text(tab.title)
+                                .font(.subheadline.weight(
+                                    model.tab == tab
+                                        ? .semibold : .regular))
+                                .foregroundStyle(
+                                    model.tab == tab
+                                        ? .primary : .secondary)
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 8)
+                                .background(
+                                    model.tab == tab
+                                        ? AnyShapeStyle(
+                                            Theme.retweetBackground)
+                                        : AnyShapeStyle(Color.clear),
+                                    in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
-                .buttonStyle(.plain)
             }
+            Button {
+                showTabPicker = true
+            } label: {
+                Image(systemName: "slider.horizontal.3")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
+            }
+            .buttonStyle(.plain)
         }
         .padding(4)
         .background(Theme.card, in: Capsule())
@@ -222,6 +274,113 @@ struct RouteDestination: View {
             RelationsView(uid: uid, kind: kind, onOpen: onOpen)
         case .settings:
             SettingsView()
+        case .notifications:
+            NotificationsView(embedded: true)
+        }
+    }
+}
+
+/// 顶部栏自选：勾选推荐/关注/自己的分组，顺序即勾选顺序。
+struct HomeTabPickerView: View {
+    @Environment(SessionStore.self) private var session
+    @Environment(\.dismiss) private var dismiss
+    @Binding var selectedJSON: String
+    @State private var groups: [APIClient.FeedGroup] = []
+    @State private var loading = true
+    @State private var error: String?
+
+    private var selected: [FeedViewModel.TabItem] {
+        if let data = selectedJSON.data(using: .utf8),
+           let raw = try? JSONSerialization.jsonObject(with: data)
+               as? [[String: String]] {
+            return raw.compactMap {
+                guard let id = $0["id"], let title = $0["title"]
+                else { return nil }
+                return FeedViewModel.TabItem(id: id, title: title)
+            }
+        }
+        return [.recommend, .friends]
+    }
+
+    private func toggle(_ item: FeedViewModel.TabItem) {
+        var current = selected
+        if let index = current.firstIndex(where: { $0.id == item.id }) {
+            guard current.count > 1 else { return }
+            current.remove(at: index)
+        } else {
+            current.append(item)
+        }
+        let raw = current.map { ["id": $0.id, "title": $0.title] }
+        if let data = try? JSONSerialization.data(
+            withJSONObject: raw),
+           let text = String(data: data, encoding: .utf8) {
+            selectedJSON = text
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("固定") {
+                    row(.recommend)
+                    row(.friends)
+                }
+                Section("我的分组") {
+                    if loading {
+                        HStack {
+                            ProgressView()
+                            Text("加载分组…")
+                                .foregroundStyle(.secondary)
+                        }
+                    } else if let error {
+                        Text(error)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    } else if groups.isEmpty {
+                        Text("没有找到分组")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(groups) { group in
+                            row(FeedViewModel.TabItem(
+                                id: "group:\(group.id)",
+                                title: group.title))
+                        }
+                    }
+                }
+            }
+            .navigationTitle("顶部栏自选")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { dismiss() }
+                }
+            }
+            .task {
+                do {
+                    groups = try await session.api.feedGroups()
+                } catch {
+                    self.error = "分组加载失败："
+                        + ((error as? APIError)?.errorDescription
+                           ?? error.localizedDescription)
+                }
+                loading = false
+            }
+        }
+    }
+
+    private func row(_ item: FeedViewModel.TabItem) -> some View {
+        Button {
+            toggle(item)
+        } label: {
+            HStack {
+                Text(item.title)
+                    .foregroundStyle(.primary)
+                Spacer()
+                if selected.contains(where: { $0.id == item.id }) {
+                    Image(systemName: "checkmark")
+                        .foregroundStyle(Theme.accent)
+                }
+            }
         }
     }
 }
