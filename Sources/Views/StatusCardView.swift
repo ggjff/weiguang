@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct StatusCardView: View {
     var status: Status
@@ -295,14 +296,18 @@ struct ViewerSelection: Identifiable {
 struct VideoThumbView: View {
     var video: VideoInfo
     @State private var playing = false
+    /// 封面实测宽高比：接口常缺 width/height，竖屏视频靠它适配。
+    @State private var measuredAspect: Double?
     @AppStorage(AppSettings.videoAutoplayKey) private var videoAutoplay = false
 
     var body: some View {
         if playing {
             // 点封面当前页内播放（有声），全屏按钮在视频顶部中间。
-            InlineVideoView(video: video, muted: false)
+            InlineVideoView(video: video, muted: false,
+                            aspectOverride: measuredAspect)
         } else if videoAutoplay {
-            InlineVideoView(video: video)
+            InlineVideoView(video: video,
+                            aspectOverride: measuredAspect)
         } else {
             thumbButton
         }
@@ -317,14 +322,15 @@ struct VideoThumbView: View {
                 AsyncImage(url: URL(string: video.cover)) { phase in
                     switch phase {
                     case .success(let image):
-                        image.resizable().scaledToFit()
+                        image.resizable().scaledToFill()
                     default:
                         Rectangle().fill(Color.black.opacity(0.85))
                     }
                 }
-                .aspectRatio(video.aspect, contentMode: .fit)
-                .frame(maxWidth: .infinity)
+                .aspectRatio(effectiveAspect, contentMode: .fit)
+                .frame(maxWidth: effectiveAspect < 1 ? 300 : .infinity)
                 .clipped()
+                .task { await measureCover() }
 
                 Image(systemName: "play.circle.fill")
                     .font(.system(size: 52))
@@ -349,8 +355,23 @@ struct VideoThumbView: View {
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 12))
+            .frame(maxWidth: .infinity, alignment: .center)
         }
         .buttonStyle(.plain)
+    }
+
+    private var effectiveAspect: Double {
+        measuredAspect ?? video.aspect
+    }
+
+    private func measureCover() async {
+        guard measuredAspect == nil,
+              let url = URL(string: video.cover),
+              let (data, _) = try? await URLSession.shared.data(from: url),
+              let image = UIImage(data: data),
+              image.size.height > 0 else { return }
+        let aspect = image.size.width / image.size.height
+        measuredAspect = min(max(aspect, 0.5), 2.4)
     }
 }
 

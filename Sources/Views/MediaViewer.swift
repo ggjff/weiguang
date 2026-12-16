@@ -164,6 +164,7 @@ struct VideoPlayerView: View {
 struct InlineVideoView: View {
     var video: VideoInfo
     var muted: Bool = true
+    var aspectOverride: Double?
     @State private var player: AVPlayer?
     @State private var showPlayer = false
 
@@ -176,8 +177,10 @@ struct InlineVideoView: View {
                     .overlay { ProgressView().tint(.white) }
             }
         }
-        .aspectRatio(video.aspect, contentMode: .fit)
-        .frame(maxWidth: .infinity)
+        .aspectRatio(aspectOverride ?? video.aspect, contentMode: .fit)
+        .frame(maxWidth: (aspectOverride ?? video.aspect) < 1
+               ? 300 : .infinity)
+        .frame(maxWidth: .infinity, alignment: .center)
         .background(Color.black)
         .clipped()
         .clipShape(RoundedRectangle(cornerRadius: 12))

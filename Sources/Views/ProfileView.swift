@@ -74,6 +74,10 @@ struct ProfileView: View {
         .navigationTitle(user?.name ?? "主页")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await load(reset: true) }
+        .sheet(isPresented: $showGroupPicker) {
+            FollowGroupPickerSheet(uid: uid,
+                                   userName: user?.name ?? "")
+        }
         .task {
             if !loaded { await load(reset: true) }
         }
@@ -91,11 +95,22 @@ struct ProfileView: View {
                     AsyncImage(url: URL(string: user?.cover ?? "")) { phase in
                         switch phase {
                         case .success(let image):
-                            ZStack {
-                                image.resizable().scaledToFill()
-                                    .blur(radius: 24)
-                                    .opacity(0.55)
-                                image.resizable().scaledToFit()
+                            // 显式定框：否则 ZStack 被 Fill 子视图撑大，
+                            // Fit 也跟着溢出被裁。
+                            GeometryReader { geo in
+                                ZStack {
+                                    image.resizable().scaledToFill()
+                                        .frame(width: geo.size.width,
+                                               height: geo.size.height)
+                                        .blur(radius: 24)
+                                        .opacity(0.55)
+                                    image.resizable().scaledToFit()
+                                        .frame(width: geo.size.width,
+                                               height: geo.size.height)
+                                }
+                                .frame(width: geo.size.width,
+                                       height: geo.size.height)
+                                .clipped()
                             }
                         default:
                             LinearGradient(
@@ -205,6 +220,8 @@ struct ProfileView: View {
         }
     }
 
+    @State private var showGroupPicker = false
+
     private func toggleFollow() async {
         guard !followBusy else { return }
         followBusy = true
@@ -214,6 +231,7 @@ struct ProfileView: View {
         do {
             try await session.api.setFollowing(uid: uid, following: target)
             session.showToast(target ? "关注成功" : "已取消关注")
+            if target { showGroupPicker = true }
         } catch {
             following = !target
             session.handle(error)

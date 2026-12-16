@@ -217,7 +217,12 @@ struct UserRowView: View {
             }
         }
         .padding(.vertical, 4)
+        .sheet(isPresented: $showGroupPicker) {
+            FollowGroupPickerSheet(uid: user.id, userName: user.name)
+        }
     }
+
+    @State private var showGroupPicker = false
 
     private func toggleFollow() async {
         guard !busy else { return }
@@ -228,8 +233,82 @@ struct UserRowView: View {
         do {
             try await session.api.setFollowing(uid: user.id, following: target)
             session.showToast(target ? "关注成功" : "已取消关注")
+            if target { showGroupPicker = true }
         } catch {
             following = !target
+            session.handle(error)
+        }
+    }
+}
+
+
+/// 关注成功后自动弹出的分组选择：只列自建分组和特别关注。
+struct FollowGroupPickerSheet: View {
+    var uid: String
+    var userName: String
+    @Environment(SessionStore.self) private var session
+    @Environment(\.dismiss) private var dismiss
+    @State private var groups: [APIClient.FeedGroup] = []
+    @State private var loading = true
+    @State private var added: Set<String> = []
+    @State private var busy: String?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if loading {
+                    HStack {
+                        ProgressView()
+                        Text("加载分组…").foregroundStyle(.secondary)
+                    }
+                } else if groups.isEmpty {
+                    Text("没有自建分组").foregroundStyle(.secondary)
+                } else {
+                    ForEach(groups) { group in
+                        Button {
+                            Task { await add(group) }
+                        } label: {
+                            HStack {
+                                Text(group.title)
+                                    .foregroundStyle(.primary)
+                                Spacer()
+                                if busy == group.id {
+                                    ProgressView()
+                                } else if added.contains(group.id) {
+                                    Image(systemName: "checkmark")
+                                        .foregroundStyle(Theme.accent)
+                                }
+                            }
+                        }
+                        .disabled(busy != nil)
+                    }
+                }
+            }
+            .navigationTitle("把\(userName)加入分组")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { dismiss() }
+                }
+            }
+            .task {
+                groups = (try? await session.api.feedGroups()) ?? []
+                loading = false
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func add(_ group: APIClient.FeedGroup) async {
+        guard !added.contains(group.id) else { return }
+        busy = group.id
+        defer { busy = nil }
+        do {
+            try await session.api.addToGroup(uid: uid,
+                                             groupID: group.id)
+            added.insert(group.id)
+            session.showToast("已加入\(group.title)")
+        } catch {
             session.handle(error)
         }
     }

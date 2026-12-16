@@ -2,9 +2,11 @@ import SwiftUI
 
 struct SearchView: View {
     @Binding var dockHidden: Bool
+    /// 搜索框在底部 dock（RootView），这里只接收输入与提交信号。
+    @Binding var query: String
+    var submitCount: Int
     @Environment(SessionStore.self) private var session
     @State private var path: [Route] = []
-    @State private var query = ""
     @State private var hot: [HotItem] = []
     @State private var loadingHot = false
     /// 搜索历史 JSON 数组，只记录手动输入搜索，点热搜不记录。
@@ -41,8 +43,7 @@ struct SearchView: View {
             }
             .background(Theme.backdrop)
             .navigationTitle("搜索")
-            .searchable(text: $query, prompt: "搜索微博、用户")
-            .onSubmit(of: .search) {
+            .onChange(of: submitCount) { _, _ in
                 let trimmed = query.trimmingCharacters(in: .whitespaces)
                 if !trimmed.isEmpty {
                     recordHistory(trimmed)

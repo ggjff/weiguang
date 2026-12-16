@@ -10,6 +10,8 @@ struct SettingsView: View {
     @AppStorage(AppSettings.cacheLimitKey) private var cacheLimitMB = 500
     @AppStorage(AppSettings.searchHistoryKey) private var searchHistory = true
     @AppStorage(AppSettings.listStyleKey) private var listStyle = "dashed"
+    @State private var cacheBytes = URLCache.shared.currentDiskUsage
+    @State private var cleared = false
 
     var body: some View {
         Form {
@@ -62,6 +64,19 @@ struct SettingsView: View {
                 .onChange(of: cacheLimitMB) { _, _ in
                     AppSettings.applyCacheLimit()
                 }
+                HStack {
+                    Text("当前缓存")
+                    Spacer()
+                    Text(ByteCountFormatter.string(fromByteCount: Int64(cacheBytes),
+                                                   countStyle: .file))
+                        .foregroundStyle(.secondary)
+                }
+                Button(cleared ? "已清除" : "清除缓存", role: .destructive) {
+                    URLCache.shared.removeAllCachedResponses()
+                    cacheBytes = URLCache.shared.currentDiskUsage
+                    cleared = true
+                }
+                .disabled(cleared)
             }
         }
         .navigationTitle("设置")

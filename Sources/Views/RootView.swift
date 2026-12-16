@@ -4,6 +4,9 @@ struct RootView: View {
     @Environment(SessionStore.self) private var session
     @State private var tab = 0
     @State private var dockHidden = false
+    @State private var searchQuery = ""
+    @State private var searchSubmitCount = 0
+    @FocusState private var searchFocused: Bool
     @AppStorage(AppSettings.appearanceKey) private var appearance = "system"
 
     var body: some View {
@@ -66,7 +69,8 @@ struct RootView: View {
             Group {
                 switch tab {
                 case 0: HomeView(dockHidden: $dockHidden)
-                case 1: SearchView(dockHidden: $dockHidden)
+                case 1: SearchView(dockHidden: $dockHidden, query: $searchQuery,
+                                   submitCount: searchSubmitCount)
                 default: MeView(dockHidden: $dockHidden)
                 }
             }
@@ -85,35 +89,79 @@ struct RootView: View {
     /// Floating pill tab bar：首页/搜索/我。发帖与通知入口在「我」页。
     private var floatingTabBar: some View {
         HStack(spacing: 12) {
-            HStack(spacing: 4) {
-                tabButton(index: 0, icon: "house", filledIcon: "house.fill", title: "首页")
-                tabButton(index: 2, icon: "person", filledIcon: "person.fill", title: "我")
+            // 搜索展开时左侧胶囊缩为圆形（同 iOS 26 原生底栏逻辑），点圆回首页。
+            if tab == 1 {
+                Button {
+                    searchFocused = false
+                    withAnimation(.spring(duration: 0.35)) { tab = 0 }
+                } label: {
+                    Image(systemName: "house")
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(Theme.accent)
+                        .frame(width: 54, height: 54)
+                        .glassCapsule()
+                        .shadow(color: .black.opacity(0.10), radius: 14, y: 4)
+                }
+                .transition(.scale.combined(with: .opacity))
+            } else {
+                HStack(spacing: 4) {
+                    tabButton(index: 0, icon: "house", filledIcon: "house.fill", title: "首页")
+                    tabButton(index: 2, icon: "person", filledIcon: "person.fill", title: "我")
+                }
+                .padding(6)
+                .glassCapsule()
+                .shadow(color: .black.opacity(0.10), radius: 14, y: 4)
+                .transition(.scale.combined(with: .opacity))
             }
-            .padding(6)
-            .glassCapsule()
-            .shadow(color: .black.opacity(0.10), radius: 14, y: 4)
 
-            // 原发帖圆按钮位置改搜索入口。
-            Button {
-                tab = 1
-            } label: {
-                Image(systemName: "magnifyingglass")
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(tab == 1 ? .white : Theme.accent)
-                    .frame(width: 54, height: 54)
-                    .background(tab == 1
-                                ? AnyShapeStyle(Theme.accent)
-                                : AnyShapeStyle(Theme.card),
-                                in: Circle())
-                    .shadow(color: .black.opacity(0.14),
-                            radius: 12, y: 4)
+            Spacer()
+
+            // 搜索：未选中是右下角圆按钮，选中自动延伸成底部搜索框。
+            if tab == 1 {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                        .foregroundStyle(Theme.accent)
+                    TextField("搜索微博、用户", text: $searchQuery)
+                        .focused($searchFocused)
+                        .submitLabel(.search)
+                        .onSubmit { searchSubmitCount += 1 }
+                    if !searchQuery.isEmpty {
+                        Button {
+                            searchQuery = ""
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .padding(.horizontal, 16)
+                .frame(height: 54)
+                .glassCapsule()
+                .shadow(color: .black.opacity(0.10), radius: 14, y: 4)
+                .transition(.move(edge: .trailing).combined(with: .opacity))
+            } else {
+                Button {
+                    withAnimation(.spring(duration: 0.35)) { tab = 1 }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                        searchFocused = true
+                    }
+                } label: {
+                    Image(systemName: "magnifyingglass")
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 54, height: 54)
+                        .glassCapsule()
+                        .shadow(color: .black.opacity(0.10), radius: 14, y: 4)
+                }
+                .transition(.scale.combined(with: .opacity))
             }
         }
     }
 
     private func tabButton(index: Int, icon: String, filledIcon: String, title: String) -> some View {
         Button {
-            tab = index
+            searchFocused = false
+            withAnimation(.spring(duration: 0.35)) { tab = index }
         } label: {
             VStack(spacing: 2) {
                 Image(systemName: tab == index ? filledIcon : icon)
@@ -121,9 +169,9 @@ struct RootView: View {
                 Text(title).font(.caption2)
             }
             .foregroundStyle(tab == index ? Theme.accent : .secondary)
-            .frame(width: 58, height: 48)
+            .frame(width: 62, height: 42)
             .background(tab == index
-                        ? AnyShapeStyle(Theme.accent.opacity(0.14))
+                        ? AnyShapeStyle(Theme.accent.opacity(0.12))
                         : AnyShapeStyle(Color.clear),
                         in: Capsule())
             .contentShape(Capsule())

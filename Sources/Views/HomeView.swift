@@ -330,6 +330,10 @@ struct HomeTabPickerView: View {
         } else {
             current.append(item)
         }
+        save(current)
+    }
+
+    private func save(_ current: [FeedViewModel.TabItem]) {
         let raw = current.map { ["id": $0.id, "title": $0.title] }
         if let data = try? JSONSerialization.data(
             withJSONObject: raw),
@@ -341,6 +345,21 @@ struct HomeTabPickerView: View {
     var body: some View {
         NavigationStack {
             List {
+                Section("已选（拖动排序）") {
+                    ForEach(selected) { item in
+                        HStack {
+                            Image(systemName: "line.3.horizontal")
+                                .foregroundStyle(.secondary)
+                            Text(item.title)
+                        }
+                    }
+                    .onMove { offsets, destination in
+                        var current = selected
+                        current.move(fromOffsets: offsets,
+                                     toOffset: destination)
+                        save(current)
+                    }
+                }
                 Section("固定") {
                     row(.recommend)
                     row(.friends)
@@ -368,6 +387,7 @@ struct HomeTabPickerView: View {
                     }
                 }
             }
+            .environment(\.editMode, .constant(.active))
             .navigationTitle("顶部栏自选")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
