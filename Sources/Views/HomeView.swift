@@ -88,7 +88,7 @@ final class FeedViewModel {
             let known = Set(items.map(\.id))
             items += page.items.filter { !known.contains($0.id) }
             self.cursor = page.nextCursor == cursor ? nil : page.nextCursor
-            cache[tab] = (items, self.cursor)
+            cache[tab.id] = (items, self.cursor)
         } catch {
             session.handle(error)
         }
