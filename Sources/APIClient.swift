@@ -66,8 +66,11 @@ actor APIClient {
 
     init() {
         let config = URLSessionConfiguration.default
-        config.urlCache = URLCache(memoryCapacity: 32 * 1024 * 1024,
-                                   diskCapacity: 256 * 1024 * 1024)
+        let limitMB = AppSettings.cacheLimitMB
+        let disk = (limitMB == 0 ? 4096 : limitMB) * 1024 * 1024
+        config.urlCache = URLCache(
+            memoryCapacity: min(32 * 1024 * 1024, disk / 4),
+            diskCapacity: disk)
         config.requestCachePolicy = .useProtocolCachePolicy
         config.httpShouldSetCookies = false
         config.httpCookieAcceptPolicy = .never
@@ -950,17 +953,52 @@ actor APIClient {
                        form: ["id": statusID])
     }
 
-    /// 我的收藏列表。container 形状未实测登录态，按卡片流容错解析；
-    /// 第一个 container 为空时试第二个写法。
+    /// 我的收藏列表。先走桌面端 ajax/favorites/all_fav（uid+page，
+    /// data.status 数组），空/失败再试 m 站 container 写法。
     func favorites(page: Int) async throws -> StatusPage {
+        let page = max(page, 1)
+        if let uid = try? await currentUID(), !uid.isEmpty {
+            let url = URL(string:
+                "https://weibo.com/ajax/favorites/all_fav"
+                + "?uid=\(uid)&page=\(page)&with_total=true")!
+            var request = makeRequest(url)
+            request.setValue("https://weibo.com/",
+                             forHTTPHeaderField: "Referer")
+            if let (json, status) = try? await sendRaw(request),
+               (200..<300).contains(status), let json {
+                let data = json.obj("data") ?? [:]
+                let rawList = !data.arr("status").isEmpty
+                    ? data.arr("status") : data.arr("list")
+                var items: [Status] = []
+                for case let raw as JSONObject in rawList {
+                    if var item = Status(json: raw) {
+                        item.favorited = true
+                        items.append(item)
+                    }
+                }
+                if !items.isEmpty {
+                    let total = data.int("total")
+                    let hasMore = total > 0
+                        ? page * items.count < total : true
+                    return StatusPage(
+                        items: items,
+                        nextCursor: hasMore ? "\(page + 1)" : nil)
+                }
+            }
+        }
         for containerID in ["230869_-_self_favorites", "230869"] {
             let json = try await get("/api/container/getIndex", query: [
                 "containerid": containerID,
-                "page": "\(max(page, 1))",
+                "page": "\(page)",
             ])
             let parsed = parseCards(json.obj("data"))
             if !parsed.items.isEmpty {
-                return StatusPage(items: parsed.items,
+                let marked = parsed.items.map { item -> Status in
+                    var copy = item
+                    copy.favorited = true
+                    return copy
+                }
+                return StatusPage(items: marked,
                                   nextCursor: "\(page + 1)")
             }
         }
