@@ -14,6 +14,7 @@ struct StatusCardView: View {
     @State private var favorited: Bool
     @State private var favoriteBusy = false
     @AppStorage(AppSettings.fontScaleKey) private var fontScale = 1.0
+    @AppStorage(AppSettings.listStyleKey) private var listStyle = "dashed"
 
     init(status: Status, showsActionBar: Bool = true,
          onOpen: @escaping (Route) -> Void) {
@@ -38,8 +39,14 @@ struct StatusCardView: View {
                 actionBar
             }
         }
+        .onChange(of: status.favorited) { _, newValue in
+            favorited = newValue
+        }
+        .onChange(of: status.liked) { _, newValue in
+            liked = newValue
+        }
         .padding(14)
-        .cardStyle()
+        .listRowStyle(listStyle)
         .contentShape(RoundedRectangle(cornerRadius: Theme.cardRadius))
         .onTapGesture { onOpen(.status(status)) }
         .environment(\.openURL, OpenURLAction { url in
@@ -287,11 +294,14 @@ struct ViewerSelection: Identifiable {
 
 struct VideoThumbView: View {
     var video: VideoInfo
-    @State private var showPlayer = false
+    @State private var playing = false
     @AppStorage(AppSettings.videoAutoplayKey) private var videoAutoplay = false
 
     var body: some View {
-        if videoAutoplay {
+        if playing {
+            // 点封面当前页内播放（有声），全屏按钮在视频顶部中间。
+            InlineVideoView(video: video, muted: false)
+        } else if videoAutoplay {
             InlineVideoView(video: video)
         } else {
             thumbButton
@@ -300,20 +310,19 @@ struct VideoThumbView: View {
 
     private var thumbButton: some View {
         Button {
-            showPlayer = true
+            playing = true
         } label: {
             ZStack {
+                Color.black
                 AsyncImage(url: URL(string: video.cover)) { phase in
-                    Group {
                     switch phase {
                     case .success(let image):
-                        image.resizable().scaledToFill()
+                        image.resizable().scaledToFit()
                     default:
                         Rectangle().fill(Color.black.opacity(0.85))
                     }
-                    }
                 }
-                .aspectRatio(16.0 / 9.0, contentMode: .fill)
+                .aspectRatio(video.aspect, contentMode: .fit)
                 .frame(maxWidth: .infinity)
                 .clipped()
 
@@ -342,9 +351,6 @@ struct VideoThumbView: View {
             .clipShape(RoundedRectangle(cornerRadius: 12))
         }
         .buttonStyle(.plain)
-        .fullScreenCover(isPresented: $showPlayer) {
-            VideoPlayerView(urlString: video.url, title: video.title)
-        }
     }
 }
 
