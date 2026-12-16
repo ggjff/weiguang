@@ -7,6 +7,9 @@ struct SettingsView: View {
     @AppStorage(AppSettings.appearanceKey) private var appearance = "system"
     @AppStorage(AppSettings.imageQualityKey) private var imageQuality = "large"
     @AppStorage(AppSettings.videoAutoplayKey) private var videoAutoplay = false
+    @AppStorage(AppSettings.cacheLimitKey) private var cacheLimitMB = 500
+    @AppStorage(AppSettings.searchHistoryKey) private var searchHistory = true
+    @AppStorage(AppSettings.listStyleKey) private var listStyle = "dashed"
 
     var body: some View {
         Form {
@@ -23,6 +26,10 @@ struct SettingsView: View {
             }
 
             Section("外观") {
+                Picker("列表样式", selection: $listStyle) {
+                    Text("淡虚线").tag("dashed")
+                    Text("卡片").tag("card")
+                }
                 Picker("深色模式", selection: $appearance) {
                     Text("跟随系统").tag("system")
                     Text("浅色").tag("light")
@@ -37,6 +44,24 @@ struct SettingsView: View {
                     Text("中图").tag("medium")
                 }
                 Toggle("视频自动播放", isOn: $videoAutoplay)
+            }
+
+            Section("搜索") {
+                Toggle("记录搜索历史", isOn: $searchHistory)
+            }
+
+            Section("存储") {
+                Picker("缓存限制", selection: $cacheLimitMB) {
+                    Text("100 MB").tag(100)
+                    Text("200 MB").tag(200)
+                    Text("500 MB").tag(500)
+                    Text("1 GB").tag(1024)
+                    Text("2 GB").tag(2048)
+                    Text("不限制").tag(0)
+                }
+                .onChange(of: cacheLimitMB) { _, _ in
+                    AppSettings.applyCacheLimit()
+                }
             }
         }
         .navigationTitle("设置")
