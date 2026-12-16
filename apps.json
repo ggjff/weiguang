@@ -1,17 +1,25 @@
 {
   "apps": [
     {
-      "buildVersion": "21",
+      "buildVersion": "45",
       "bundleIdentifier": "com.ggjff.weiguang",
       "developerName": "ggjff",
-      "downloadURL": "https://github.com/ggjff/weiguang/releases/download/v0.1.21/Weiguang.ipa",
-      "iconURL": "https://raw.githubusercontent.com/ggjff/weiguang/main/Resources/Assets.xcassets/AppIcon.appiconset/icon-1024.png?v=v0.1.21",
+      "downloadURL": "https://github.com/ggjff/weiguang/releases/download/v0.1.45/Weiguang.ipa",
+      "iconURL": "https://raw.githubusercontent.com/ggjff/weiguang/main/Resources/Assets.xcassets/AppIcon.appiconset/icon-1024.png?v=v0.1.45",
       "localizedDescription": "原生 SwiftUI 微博客户端：推荐/关注、通知、收藏、详情评论、发微博、主页、搜索热搜。最低 iOS 18.4，iOS 26+ 液态玻璃。",
       "name": "简微",
-      "size": 747285,
-      "version": "0.1.21",
-      "versionDate": "2026-12-16T03:24:32Z",
+      "size": 737727,
+      "version": "0.1.45",
+      "versionDate": "2026-12-16T09:07:56Z",
       "versions": [
+        {
+          "version": "0.1.45",
+          "buildVersion": "45",
+          "date": "2026-12-16T09:07:56Z",
+          "downloadURL": "https://github.com/ggjff/weiguang/releases/download/v0.1.45/Weiguang.ipa",
+          "size": 737727,
+          "localizedDescription": "- 修复九宫格图片溢出重叠\n- 首页顶部栏可自选：点右侧按钮勾选推荐/关注/自己的关注分组\n- 底部栏只留首页/我，原发帖圆按钮位置改搜索入口；通知入口移到「我」页\n- 新图标：红橙黑三弧加散点（含深色版）\n- 个人主页 banner 完整显示不裁切，空余处同图模糊填充\n- 评论列表默认按时间排序\n- 修复我的收藏为空：改走桌面端收藏接口，书签强制实心，状态同步\n- 设置新增缓存限制（100/200/500 MB、1/2 GB、不限制，默认 500 MB）\n- 视频点封面当前页内播放，框按视频比例适配，全屏按钮在顶部中间\n- 搜索新增搜索历史（只记手动输入，点热搜不记），可单删/清空，设置可关\n- 首页下滑隐藏底部 dock，上滑出现；详情等二级页隐藏 dock\n- 列表样式新增知简同款淡虚线（微博列表与评论，默认虚线），设置可切卡片\n- 退出登录加二次确认"
+        },
         {
           "version": "0.1.21",
           "buildVersion": "21",
