@@ -122,6 +122,12 @@ jobs:
               notes = ""
 
           app = source["apps"][0]
+          # iconURL 带版本参数，避免 SideStore 按旧 URL 缓存旧图标
+          app["iconURL"] = (
+              f"https://raw.githubusercontent.com/{repo}/main/"
+              f"Resources/Assets.xcassets/AppIcon.appiconset/icon-1024.png"
+              f"?v={tag}"
+          )
           app["version"] = f"0.1.{run}"
           app["buildVersion"] = run
           app["versionDate"] = now
@@ -152,7 +158,8 @@ jobs:
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add apps.json
             git commit -m "Update SideStore source for $TAG [skip ci]"
-            git pull --rebase origin main || true
+            # main 可能在构建期间前进（如 [skip ci] 提交），先 rebase 再推，避免 non-fast-forward 被拒
+            git pull --rebase origin main
             git push
           fi
 
