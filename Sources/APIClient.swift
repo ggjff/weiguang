@@ -625,8 +625,9 @@ actor APIClient {
                 let title = dict.str("title").isEmpty
                     ? dict.str("name") : dict.str("title")
                 // 系统分组（推荐/关注/好友圈等）不重复加入
+                // 特别关注保留（可勾选加到顶部栏），其余系统分组不重复加入
                 let system = ["推荐", "关注", "好友圈", "最新微博",
-                              "特别关注", "互相关注"]
+                              "互相关注"]
                 if !gid.isEmpty, !title.isEmpty,
                    !system.contains(title),
                    seen.insert(gid).inserted,
@@ -639,19 +640,18 @@ actor APIClient {
             }
         }
         walk(json)
-        return groups
+        // 自建分组排前面，特别关注等系统分组在后
+        return groups.sorted {
+            ($0.title == "特别关注" ? 1 : 0) < ($1.title == "特别关注" ? 1 : 0)
+        }
     }
 
     /// 分组时间线：先试 m 站 feed/friends 带 group_id，
     /// 不行再走 weibo.com ajax groupstimeline。
     func groupFeed(groupID: String,
                    cursor: String?) async throws -> StatusPage {
-        var query = ["group_id": groupID]
-        if let cursor, !cursor.isEmpty { query["max_id"] = cursor }
-        if let json = try? await get("/feed/friends", query: query),
-           let page = parseStatuses(json), !page.items.isEmpty {
-            return page
-        }
+        // 桌面端 groupstimeline 优先：m 站 /feed/friends 会忽略
+        // group_id 直接返回关注流，混入非分组成员。
         var urlString = "https://weibo.com/ajax/feed/groupstimeline"
             + "?list_id=\(groupID)&refresh=4&since_id=\(cursor ?? "")"
             + "&count=20"
@@ -660,10 +660,17 @@ actor APIClient {
         var request = makeRequest(URL(string: urlString)!)
         request.setValue("https://weibo.com/",
                          forHTTPHeaderField: "Referer")
-        let (json, status) = try await sendRaw(request)
-        guard (200..<300).contains(status), let json,
-              let page = parseStatuses(json) else {
-            throw APIError.http(status)
+        if let (json, status) = try? await sendRaw(request),
+           (200..<300).contains(status), let json,
+           let page = parseStatuses(json), !page.items.isEmpty {
+            return page
+        }
+        // 桌面端为空才回退 m 站（可能混入非成员，仅兜底）。
+        var query = ["group_id": groupID]
+        if let cursor, !cursor.isEmpty { query["max_id"] = cursor }
+        let json = try await get("/feed/friends", query: query)
+        guard let page = parseStatuses(json) else {
+            throw APIError.http(0)
         }
         return page
     }
@@ -789,6 +796,32 @@ actor APIClient {
         let path = following ? "/api/friendships/create" : "/api/friendships/destory"
         let json = try await post(path, form: ["uid": uid])
         _ = json
+    }
+
+    /// 把已关注用户加入分组（自建/特别关注）。接口未实测，
+    /// 桌面端与 m 站候选依次尝试。
+    func addToGroup(uid: String, groupID: String) async throws {
+        let token = try await st()
+        let desktopPaths = ["/ajax/friendships/groups/addMember",
+                            "/ajax/feed/groupAddMember"]
+        for path in desktopPaths {
+            var request = makeRequest(
+                URL(string: "https://weibo.com\(path)")!,
+                method: "POST",
+                form: ["uid": uid, "friend_uid": uid,
+                       "list_id": groupID, "gid": groupID,
+                       "st": token],
+                st: token)
+            request.setValue("https://weibo.com/",
+                             forHTTPHeaderField: "Referer")
+            if let (json, status) = try? await sendRaw(request),
+               (200..<300).contains(status), let json,
+               (json.has("ok") ? json.int("ok") : 1) == 1 {
+                return
+            }
+        }
+        _ = try await post("/api/friendships/groups/add_member",
+                           form: ["uid": uid, "gid": groupID])
     }
 
     // MARK: - Compose
@@ -1048,10 +1081,21 @@ actor APIClient {
     /// comment / user 三种卡，第一个 container 为空时试备用写法。
     func notifications(kind: NotificationKind, page: Int) async throws -> NotificationPage {
         let containers: [String]
+        let desktopPaths: [String]
         switch kind {
-        case .mentions: containers = ["231001_-_mentions", "231001_-_mention"]
-        case .comments: containers = ["231001_-_comments", "231001_-_cmt"]
-        case .likes: containers = ["231001_-_attitudes", "231001_-_like"]
+        case .mentions:
+            containers = ["231001_-_mentions", "231001_-_mention",
+                          "231001_-_atme"]
+            desktopPaths = ["/ajax/statuses/mentions",
+                            "/ajax/message/mentions"]
+        case .comments:
+            containers = ["231001_-_comments", "231001_-_cmt"]
+            desktopPaths = ["/ajax/comments/inbox",
+                            "/ajax/message/comments"]
+        case .likes:
+            containers = ["231001_-_attitudes", "231001_-_like"]
+            desktopPaths = ["/ajax/attitudes/inbox",
+                            "/ajax/message/attitudes"]
         }
         for containerID in containers {
             let json = try await get("/api/container/getIndex", query: [
@@ -1063,7 +1107,58 @@ actor APIClient {
                 return NotificationPage(items: items, nextPage: page + 1)
             }
         }
+        // m 站 container 为空时试桌面端 ajax 接口，容错递归解析。
+        for path in desktopPaths {
+            let url = URL(string: "https://weibo.com\(path)"
+                          + "?page=\(max(page, 1))&count=20")!
+            var request = makeRequest(url)
+            request.setValue("https://weibo.com/",
+                             forHTTPHeaderField: "Referer")
+            guard let (json, status) = try? await sendRaw(request),
+                  (200..<300).contains(status), let json else { continue }
+            let items = parseDesktopNotifications(json)
+            if !items.isEmpty {
+                return NotificationPage(items: items, nextPage: page + 1)
+            }
+        }
         return NotificationPage(items: [], nextPage: 0)
+    }
+
+    /// 桌面端通知容错解析：递归找带 user+text 的 status/comment 对象。
+    private func parseDesktopNotifications(_ json: JSONObject) -> [NotificationItem] {
+        var items: [NotificationItem] = []
+        var seen = Set<String>()
+        func walk(_ value: Any) {
+            if let dict = value as? JSONObject {
+                if let status = Status(json: dict),
+                   dict.obj("user") != nil,
+                   seen.insert("s-\(status.id)").inserted {
+                    items.append(NotificationItem(
+                        id: "s-\(status.id)", user: status.user,
+                        textHTML: status.textHTML,
+                        createdAt: status.createdAt,
+                        status: status, statusID: status.id))
+                    return
+                }
+                if let comment = Comment(json: dict),
+                   dict.obj("user") != nil,
+                   seen.insert("c-\(comment.id)").inserted {
+                    let status = dict.obj("status")
+                        .flatMap { Status(json: $0) }
+                    items.append(NotificationItem(
+                        id: "c-\(comment.id)", user: comment.user,
+                        textHTML: comment.textHTML,
+                        createdAt: comment.createdAt,
+                        status: status, statusID: status?.id ?? ""))
+                    return
+                }
+                for v in dict.values { walk(v) }
+            } else if let array = value as? [Any] {
+                for v in array { walk(v) }
+            }
+        }
+        walk(json)
+        return items
     }
 
     private func parseNotifications(_ data: JSONObject?) -> [NotificationItem] {
