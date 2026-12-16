@@ -2,6 +2,7 @@ import SwiftUI
 import WebKit
 
 struct MeView: View {
+    @Binding var dockHidden: Bool
     @Environment(SessionStore.self) private var session
     @State private var path: [Route] = []
     @State private var user: User?
@@ -31,6 +32,10 @@ struct MeView: View {
             .navigationTitle("我")
             .navigationDestination(for: Route.self) { route in
                 RouteDestination(route: route) { path.append($0) }
+            }
+            .onChange(of: path) { _, newPath in
+                // 推入详情等二级页隐藏 dock，返回恢复。
+                dockHidden = !newPath.isEmpty
             }
             .confirmationDialog("确定要退出登录吗？",
                                 isPresented: $showLogoutConfirm,
