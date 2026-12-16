@@ -67,6 +67,7 @@ final class FeedViewModel {
         do {
             let page = try await fetch(session: session, cursor: nil)
             items = page.items
+            Self.prefetchImages(page.items)
             cursor = page.nextCursor
             cache[tab.id] = (items, cursor)
             if tab.id == "recommend" || tab.id == "friends" {
@@ -87,6 +88,7 @@ final class FeedViewModel {
             let page = try await fetch(session: session, cursor: cursor)
             let known = Set(items.map(\.id))
             items += page.items.filter { !known.contains($0.id) }
+            Self.prefetchImages(page.items)
             self.cursor = page.nextCursor == cursor ? nil : page.nextCursor
             cache[tab.id] = (items, self.cursor)
         } catch {
@@ -95,6 +97,26 @@ final class FeedViewModel {
     }
 
     var canLoadMore: Bool { cursor != nil }
+
+    /// 信息流图片+头像后台预取，滑到时已在缓存，不转圈。
+    private static func prefetchImages(_ statuses: [Status]) {
+        let quality = UserDefaults.standard
+            .string(forKey: AppSettings.imageQualityKey) ?? "large"
+        let segment = AppSettings.imageSegment(quality)
+        var urls: [String] = []
+        for status in statuses.prefix(15) {
+            if let avatar = status.user?.avatar, !avatar.isEmpty {
+                urls.append(avatar)
+            }
+            urls += status.pics.map {
+                Pic.sizedURL($0.large, segment: segment)
+            }
+            if let video = status.video, !video.cover.isEmpty {
+                urls.append(video.cover)
+            }
+        }
+        ImageCache.prefetch(urls)
+    }
 
     private func fetch(session: SessionStore, cursor: String?) async throws -> StatusPage {
         switch tab.id {

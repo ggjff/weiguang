@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// Navigation destinations shared by every tab stack.
 enum Route: Hashable {
@@ -23,18 +24,7 @@ struct AvatarView: View {
 
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
-            AsyncImage(url: URL(string: url)) { phase in
-                Group {
-                switch phase {
-                case .success(let image):
-                    image.resizable().scaledToFill()
-                default:
-                    Image(systemName: "person.crop.circle.fill")
-                        .resizable()
-                        .foregroundStyle(.quaternary)
-                }
-                }
-            }
+            CachedImage(urlString: url)
             .frame(width: size, height: size)
             .clipShape(Circle())
 
@@ -106,5 +96,75 @@ func route(for url: URL, openExternal: (URL) -> Void) -> Route? {
     case .external(let external):
         openExternal(external)
         return nil
+    }
+}
+
+
+/// 图片内存缓存 + 磁盘 URLCache：滑回已看图片秒显，不再转圈。
+/// vvebo 流畅靠的就是缓存+预取，这里补齐。
+enum ImageCache {
+    private static let memory = NSCache<NSString, UIImage>()
+    private static var inflight: [String: Task<UIImage?, Never>] = [:]
+    private static let lock = NSLock()
+
+    static func cached(_ urlString: String) -> UIImage? {
+        memory.object(forKey: urlString as NSString)
+    }
+
+    static func load(_ urlString: String) async -> UIImage? {
+        if let hit = cached(urlString) { return hit }
+        lock.lock()
+        if let task = inflight[urlString] {
+            lock.unlock()
+            return await task.value
+        }
+        let task = Task<UIImage?, Never> {
+            guard let url = URL(string: urlString) else { return nil }
+            var request = URLRequest(url: url)
+            request.cachePolicy = .returnCacheDataElseLoad
+            guard let (data, _) = try? await URLSession.shared
+                .data(for: request),
+                  let image = UIImage(data: data) else { return nil }
+            memory.setObject(image, forKey: urlString as NSString,
+                             cost: data.count)
+            return image
+        }
+        inflight[urlString] = task
+        lock.unlock()
+        let image = await task.value
+        lock.lock(); inflight[urlString] = nil; lock.unlock()
+        return image
+    }
+
+    /// 后台预取（信息流加载后调用），滑到时已在缓存。
+    static func prefetch(_ urlStrings: [String]) {
+        for urlString in urlStrings where cached(urlString) == nil {
+            Task(priority: .utility) { _ = await load(urlString) }
+        }
+    }
+}
+
+/// 带缓存的图片视图：命中内存缓存同步显示，无转圈。
+struct CachedImage: View {
+    var urlString: String
+    var contentMode: ContentMode = .fill
+    @State private var image: UIImage?
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(uiImage: image).resizable()
+                    .aspectRatio(contentMode: contentMode)
+            } else {
+                Rectangle().fill(Color.secondary.opacity(0.12))
+            }
+        }
+        .task(id: urlString) {
+            if let hit = ImageCache.cached(urlString) {
+                image = hit
+            } else {
+                image = await ImageCache.load(urlString)
+            }
+        }
     }
 }

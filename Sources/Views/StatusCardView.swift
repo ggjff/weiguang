@@ -251,23 +251,10 @@ struct ImageGridView: View {
                             contentMode: .fit)
                         .frame(maxWidth: .infinity)
                         .overlay {
-                            AsyncImage(
-                                url: URL(string: displayURL(pic))
-                            ) { phase in
-                                switch phase {
-                                case .success(let image):
-                                    image.resizable()
-                                        .scaledToFill()
-                                        .frame(maxWidth: .infinity,
-                                               maxHeight: .infinity)
-                                        .clipped()
-                                default:
-                                    Rectangle()
-                                        .fill(Color(uiColor:
-                                                .tertiarySystemFill))
-                                        .overlay { ProgressView() }
-                                }
-                            }
+                            CachedImage(urlString: displayURL(pic))
+                                .frame(maxWidth: .infinity,
+                                       maxHeight: .infinity)
+                                .clipped()
                         }
                         .clipped()
                         .clipShape(RoundedRectangle(cornerRadius: 8))
