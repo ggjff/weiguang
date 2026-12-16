@@ -22,7 +22,36 @@ enum Theme {
     }
 }
 
+/// 淡虚线分割（知简同款：1pt、dash 4/4、secondary 25%）。
+struct DashedDivider: View {
+    var body: some View {
+        Line()
+            .stroke(style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+            .foregroundStyle(Color.secondary.opacity(0.25))
+            .frame(height: 1)
+    }
+
+    private struct Line: Shape {
+        func path(in rect: CGRect) -> Path {
+            var path = Path()
+            path.move(to: CGPoint(x: rect.minX, y: rect.midY))
+            path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+            return path
+        }
+    }
+}
+
 extension View {
+    /// 列表行样式：card 卡片背景 / dashed 无背景加底部淡虚线。
+    @ViewBuilder
+    func listRowStyle(_ style: String) -> some View {
+        if style == "dashed" {
+            self.overlay(alignment: .bottom) { DashedDivider() }
+        } else {
+            self.cardStyle()
+        }
+    }
+
     func cardStyle() -> some View {
         background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.cardRadius,
                                                     style: .continuous))
@@ -45,6 +74,24 @@ enum AppSettings {
     static let appearanceKey = "appearance"
     static let imageQualityKey = "imageQuality"
     static let videoAutoplayKey = "videoAutoplay"
+    static let cacheLimitKey = "cacheLimitMB"
+    static let searchHistoryKey = "searchHistoryEnabled"
+    static let listStyleKey = "listStyle"
+
+    /// 缓存上限（MB，0 = 不限制按 4GB 计），默认 500。
+    static var cacheLimitMB: Int {
+        let value = UserDefaults.standard.integer(forKey: cacheLimitKey)
+        return value == 0 && UserDefaults.standard.object(
+            forKey: cacheLimitKey) == nil ? 500 : value
+    }
+
+    /// 应用到图片共用的 URLCache.shared；接口会话在初始化时读同一上限。
+    static func applyCacheLimit() {
+        let mb = cacheLimitMB
+        let disk = (mb == 0 ? 4096 : mb) * 1024 * 1024
+        URLCache.shared.memoryCapacity = min(64 * 1024 * 1024, disk / 4)
+        URLCache.shared.diskCapacity = disk
+    }
 
     /// 正文字号缩放：小 0.9 / 标准 1.0 / 大 1.12 / 特大 1.25。
     static func bodyFont(scale: Double) -> Font {
