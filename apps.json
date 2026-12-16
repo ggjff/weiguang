@@ -1,17 +1,25 @@
 {
   "apps": [
     {
-      "buildVersion": "56",
+      "buildVersion": "59",
       "bundleIdentifier": "com.ggjff.weiguang",
       "developerName": "ggjff",
-      "downloadURL": "https://github.com/ggjff/weiguang/releases/download/v0.1.56/Weiguang.ipa",
-      "iconURL": "https://raw.githubusercontent.com/ggjff/weiguang/main/Resources/Assets.xcassets/AppIcon.appiconset/icon-1024.png?v=v0.1.56",
+      "downloadURL": "https://github.com/ggjff/weiguang/releases/download/v0.1.59/Weiguang.ipa",
+      "iconURL": "https://raw.githubusercontent.com/ggjff/weiguang/main/Resources/Assets.xcassets/AppIcon.appiconset/icon-1024.png?v=v0.1.59",
       "localizedDescription": "原生 SwiftUI 微博客户端：推荐/关注、通知、收藏、详情评论、发微博、主页、搜索热搜。最低 iOS 18.4，iOS 26+ 液态玻璃。",
       "name": "简微",
-      "size": 788059,
-      "version": "0.1.56",
-      "versionDate": "2026-12-16T09:55:14Z",
+      "size": 797252,
+      "version": "0.1.59",
+      "versionDate": "2026-12-16T10:37:00Z",
       "versions": [
+        {
+          "version": "0.1.59",
+          "buildVersion": "59",
+          "date": "2026-12-16T10:37:00Z",
+          "downloadURL": "https://github.com/ggjff/weiguang/releases/download/v0.1.59/Weiguang.ipa",
+          "size": 797252,
+          "localizedDescription": "- 修复分组仍混人：去掉 m 站回退，分组只走桌面端接口多参数容错解析\n- 通知接口再扩充候选（带 uid 的 container 与更多桌面端路径）\n- 分组改成员名单过滤关注流；通知原生为空时兜底官方消息页"
+        },
         {
           "version": "0.1.56",
           "buildVersion": "56",
