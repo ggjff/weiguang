@@ -1,4 +1,5 @@
 import SwiftUI
+import WebKit
 
 /// 通知页：@我 / 评论 / 赞 三类，点行进微博详情，点头像进用户页。
 struct NotificationsView: View {
@@ -39,7 +40,11 @@ struct NotificationsView: View {
                         if loading || !loaded {
                             ProgressView().padding(.top, 60)
                         } else {
-                            EmptyStateView(icon: "bell.slash", title: "暂无通知")
+                            // 原生接口无数据时兜底官方消息页。
+                            MessageWebView(session: session)
+                                .frame(height: 560)
+                                .clipShape(RoundedRectangle(
+                                    cornerRadius: 12))
                         }
                     }
                     ForEach(items) { item in
@@ -186,4 +191,40 @@ struct NotificationsView: View {
             session.handle(error)
         }
     }
+}
+
+
+/// 官方消息页兜底：m.weibo.cn/message/，注入登录 cookie。
+struct MessageWebView: UIViewRepresentable {
+    var session: SessionStore
+
+    func makeUIView(context: Context) -> WKWebView {
+        let configuration = WKWebViewConfiguration()
+        let webView = WKWebView(frame: .zero,
+                                configuration: configuration)
+        Task { @MainActor in
+            let header = await session.api.cookieHeader()
+            let store = configuration.websiteDataStore
+                .httpCookieStore
+            for part in header.split(separator: ";") {
+                let pair = part.split(separator: "=", maxSplits: 1)
+                guard pair.count == 2 else { continue }
+                let name = pair[0].trimmingCharacters(
+                    in: .whitespaces)
+                let value = pair[1].trimmingCharacters(
+                    in: .whitespaces)
+                if let cookie = HTTPCookie(properties: [
+                    .name: name, .value: value,
+                    .domain: ".weibo.cn", .path: "/",
+                ]) {
+                    await store.setCookie(cookie)
+                }
+            }
+            webView.load(URLRequest(
+                url: URL(string: "https://m.weibo.cn/message/")!))
+        }
+        return webView
+    }
+
+    func updateUIView(_ webView: WKWebView, context: Context) {}
 }
