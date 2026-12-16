@@ -650,29 +650,96 @@ actor APIClient {
     /// 不行再走 weibo.com ajax groupstimeline。
     func groupFeed(groupID: String,
                    cursor: String?) async throws -> StatusPage {
-        // 桌面端 groupstimeline 优先：m 站 /feed/friends 会忽略
-        // group_id 直接返回关注流，混入非分组成员。
-        var urlString = "https://weibo.com/ajax/feed/groupstimeline"
-            + "?list_id=\(groupID)&refresh=4&since_id=\(cursor ?? "")"
-            + "&count=20"
-        urlString = urlString.addingPercentEncoding(
-            withAllowedCharacters: .urlQueryAllowed) ?? urlString
-        var request = makeRequest(URL(string: urlString)!)
-        request.setValue("https://weibo.com/",
-                         forHTTPHeaderField: "Referer")
-        if let (json, status) = try? await sendRaw(request),
-           (200..<300).contains(status), let json,
-           let page = parseStatuses(json), !page.items.isEmpty {
-            return page
+        // 先拉分组成员名单过滤关注流（不混人）；成员为空再试
+        // 桌面端 groupstimeline。m 站 /feed/friends 会忽略
+        // group_id 返回关注流，不能直接用。
+        if let members = try? await groupMembers(groupID: groupID),
+           !members.isEmpty {
+            var query: [String: String] = [:]
+            if let cursor, !cursor.isEmpty { query["max_id"] = cursor }
+            let json = try await get("/feed/friends", query: query)
+            if let page = parseStatuses(json) {
+                let filtered = page.items.filter {
+                    $0.user.map { members.contains($0.id) } ?? false
+                }
+                return StatusPage(items: filtered,
+                                  nextCursor: page.nextCursor)
+            }
         }
-        // 桌面端为空才回退 m 站（可能混入非成员，仅兜底）。
-        var query = ["group_id": groupID]
-        if let cursor, !cursor.isEmpty { query["max_id"] = cursor }
-        let json = try await get("/feed/friends", query: query)
-        guard let page = parseStatuses(json) else {
-            throw APIError.http(0)
+        // 参数写法多试几种，解析容错递归找 statuses。
+        let variants = [
+            "list_id=\(groupID)&refresh=4",
+            "list_id=\(groupID)",
+            "group_id=\(groupID)&refresh=4",
+            "fid=\(groupID)&refresh=4",
+        ]
+        for variant in variants {
+            var urlString = "https://weibo.com/ajax/feed/groupstimeline?"
+                + variant + "&since_id=\(cursor ?? "")&count=20"
+            urlString = urlString.addingPercentEncoding(
+                withAllowedCharacters: .urlQueryAllowed) ?? urlString
+            var request = makeRequest(URL(string: urlString)!)
+            request.setValue("https://weibo.com/",
+                             forHTTPHeaderField: "Referer")
+            guard let (json, status) = try? await sendRaw(request),
+                  (200..<300).contains(status), let json else {
+                continue
+            }
+            if let page = parseStatuses(json), !page.items.isEmpty {
+                return page
+            }
+            let recursive = parseStatusesRecursive(json)
+            if !recursive.items.isEmpty {
+                return recursive
+            }
         }
-        return page
+        return StatusPage(items: [], nextCursor: nil)
+    }
+
+    /// 分组成员 uid 集合：container 231093_-_selfgroupfollow_-_<gid>。
+    private func groupMembers(groupID: String) async throws -> Set<String> {
+        let json = try await get("/api/container/getIndex", query: [
+            "containerid": "231093_-_selfgroupfollow_-_\(groupID)",
+        ])
+        var ids = Set<String>()
+        func walk(_ value: Any) {
+            if let dict = value as? JSONObject {
+                if let user = User(json: dict.obj("user")) {
+                    ids.insert(user.id)
+                } else if dict.has("screen_name") {
+                    let id = dict.str("idstr").isEmpty
+                        ? dict.str("id") : dict.str("idstr")
+                    if !id.isEmpty { ids.insert(id) }
+                }
+                for v in dict.values { walk(v) }
+            } else if let array = value as? [Any] {
+                for v in array { walk(v) }
+            }
+        }
+        walk(json)
+        return ids
+    }
+
+    /// 容错递归解析：任意层级的 statuses 数组 / status 对象。
+    private func parseStatusesRecursive(_ json: JSONObject) -> StatusPage {
+        var items: [Status] = []
+        var seen = Set<String>()
+        func walk(_ value: Any) {
+            if let dict = value as? JSONObject {
+                if let status = Status(json: dict),
+                   dict.obj("user") != nil,
+                   !Status.isPromoted(dict),
+                   seen.insert(status.id).inserted {
+                    items.append(status)
+                    return
+                }
+                for v in dict.values { walk(v) }
+            } else if let array = value as? [Any] {
+                for v in array { walk(v) }
+            }
+        }
+        walk(json)
+        return StatusPage(items: items, nextCursor: nil)
     }
 
     private func parseStatuses(_ json: JSONObject) -> StatusPage? {
@@ -1087,17 +1154,31 @@ actor APIClient {
             containers = ["231001_-_mentions", "231001_-_mention",
                           "231001_-_atme"]
             desktopPaths = ["/ajax/statuses/mentions",
-                            "/ajax/message/mentions"]
+                            "/ajax/message/mentions",
+                            "/ajax/notifications/mentions",
+                            "/ajax/statuses/atme"]
         case .comments:
             containers = ["231001_-_comments", "231001_-_cmt"]
             desktopPaths = ["/ajax/comments/inbox",
-                            "/ajax/message/comments"]
+                            "/ajax/message/comments",
+                            "/ajax/comments/to_me",
+                            "/ajax/notifications/comments"]
         case .likes:
             containers = ["231001_-_attitudes", "231001_-_like"]
             desktopPaths = ["/ajax/attitudes/inbox",
-                            "/ajax/message/attitudes"]
+                            "/ajax/message/attitudes",
+                            "/ajax/notifications/attitudes",
+                            "/ajax/statuses/attitudes"]
         }
-        for containerID in containers {
+        let uid = (try? await currentUID()) ?? ""
+        var allContainers = containers
+        if !uid.isEmpty {
+            allContainers += containers.map {
+                $0.replacingOccurrences(of: "231001",
+                                        with: "231001\(uid)")
+            }
+        }
+        for containerID in allContainers {
             let json = try await get("/api/container/getIndex", query: [
                 "containerid": containerID,
                 "page": "\(max(page, 1))",
