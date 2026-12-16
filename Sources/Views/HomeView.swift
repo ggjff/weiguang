@@ -112,7 +112,10 @@ final class FeedViewModel {
 }
 
 struct HomeView: View {
+    /// 首页下滑隐藏底部 dock，上滑出现（RootView 持有状态）。
+    @Binding var dockHidden: Bool
     @Environment(SessionStore.self) private var session
+    @State private var lastOffsetY: CGFloat = 0
     @State private var model = FeedViewModel()
     @State private var path: [Route] = []
     @State private var showTabPicker = false
@@ -163,6 +166,19 @@ struct HomeView: View {
                 .padding(.horizontal, 12)
                 .padding(.bottom, 96)
             }
+            .onScrollGeometryChange(for: CGFloat.self) {
+                $0.contentOffset.y
+            } action: { _, newY in
+                let delta = newY - lastOffsetY
+                if newY < 60 {
+                    dockHidden = false
+                } else if delta > 8 {
+                    dockHidden = true
+                } else if delta < -8 {
+                    dockHidden = false
+                }
+                lastOffsetY = newY
+            }
             .background(Theme.backdrop)
             .refreshable { await model.refresh(session: session) }
             .navigationBarTitleDisplayMode(.inline)
@@ -182,6 +198,10 @@ struct HomeView: View {
             }
             .navigationDestination(for: Route.self) { route in
                 RouteDestination(route: route) { path.append($0) }
+            }
+            .onChange(of: path) { _, newPath in
+                // 推入详情等二级页隐藏 dock，返回恢复。
+                dockHidden = !newPath.isEmpty
             }
             .sheet(isPresented: $showCompose) {
                 ComposeView()
