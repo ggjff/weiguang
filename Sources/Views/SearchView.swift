@@ -1,15 +1,94 @@
 import SwiftUI
 
 struct SearchView: View {
+    @Binding var dockHidden: Bool
     @Environment(SessionStore.self) private var session
     @State private var path: [Route] = []
     @State private var query = ""
     @State private var hot: [HotItem] = []
     @State private var loadingHot = false
+    /// 搜索历史 JSON 数组，只记录手动输入搜索，点热搜不记录。
+    @AppStorage("searchHistoryJSON") private var historyJSON = "[]"
+    @AppStorage(AppSettings.searchHistoryKey) private var historyEnabled = true
+
+    private var history: [String] {
+        (try? JSONDecoder().decode([String].self,
+                                   from: Data(historyJSON.utf8))) ?? []
+    }
+
+    private func recordHistory(_ term: String) {
+        guard historyEnabled else { return }
+        var list = history.filter { $0 != term }
+        list.insert(term, at: 0)
+        list = Array(list.prefix(20))
+        if let data = try? JSONEncoder().encode(list) {
+            historyJSON = String(decoding: data, as: UTF8.self)
+        }
+    }
 
     var body: some View {
         NavigationStack(path: $path) {
             ScrollView {
+                LazyVStack(alignment: .leading, spacing: 12) {
+                    if historyEnabled, !history.isEmpty {
+                        historyCard
+                    }
+                    hotCard
+                }
+                .padding(.horizontal, 12)
+                .padding(.top, 12)
+                .padding(.bottom, 96)
+            }
+            .background(Theme.backdrop)
+            .navigationTitle("搜索")
+            .searchable(text: $query, prompt: "搜索微博、用户")
+            .onSubmit(of: .search) {
+                let trimmed = query.trimmingCharacters(in: .whitespaces)
+                if !trimmed.isEmpty {
+                    recordHistory(trimmed)
+                    path.append(.search(trimmed))
+                }
+            }
+            .refreshable { await loadHot() }
+            .navigationDestination(for: Route.self) { route in
+                RouteDestination(route: route) { path.append($0) }
+            }
+            .onChange(of: path) { _, newPath in
+                // 推入详情等二级页隐藏 dock，返回恢复。
+                dockHidden = !newPath.isEmpty
+            }
+            .task {
+                if hot.isEmpty { await loadHot() }
+            }
+        }
+    }
+
+    private var historyCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Image(systemName: "clock.arrow.circlepath")
+                    .foregroundStyle(Theme.accent)
+                Text("搜索历史").font(.headline)
+                Spacer()
+                Button("清空") { historyJSON = "[]" }
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            FlowChips(items: history) { term in
+                recordHistory(term)
+                path.append(.search(term))
+            } onDelete: { term in
+                let list = history.filter { $0 != term }
+                if let data = try? JSONEncoder().encode(list) {
+                    historyJSON = String(decoding: data, as: UTF8.self)
+                }
+            }
+        }
+        .padding(14)
+        .cardStyle()
+    }
+
+    private var hotCard: some View {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     HStack {
                         Image(systemName: "flame.fill")
@@ -56,27 +135,6 @@ struct SearchView: View {
                 }
                 .padding(14)
                 .cardStyle()
-                .padding(.horizontal, 12)
-                .padding(.top, 12)
-                .padding(.bottom, 96)
-            }
-            .background(Theme.backdrop)
-            .navigationTitle("搜索")
-            .searchable(text: $query, prompt: "搜索微博、用户")
-            .onSubmit(of: .search) {
-                let trimmed = query.trimmingCharacters(in: .whitespaces)
-                if !trimmed.isEmpty {
-                    path.append(.search(trimmed))
-                }
-            }
-            .refreshable { await loadHot() }
-            .navigationDestination(for: Route.self) { route in
-                RouteDestination(route: route) { path.append($0) }
-            }
-            .task {
-                if hot.isEmpty { await loadHot() }
-            }
-        }
     }
 
     private func loadHot() async {
@@ -86,6 +144,38 @@ struct SearchView: View {
             hot = try await session.api.hotSearch()
         } catch {
             session.handle(error)
+        }
+    }
+}
+
+/// 历史词条流式排布：点词搜索，点 × 删除单条。
+struct FlowChips: View {
+    var items: [String]
+    var onTap: (String) -> Void
+    var onDelete: (String) -> Void
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 90),
+                                     spacing: 8, alignment: .leading)],
+                  alignment: .leading, spacing: 8) {
+            ForEach(items, id: \.self) { term in
+                HStack(spacing: 4) {
+                    Button(term) { onTap(term) }
+                        .lineLimit(1)
+                    Button {
+                        onDelete(term)
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .font(.subheadline)
+                .foregroundStyle(.primary)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(Theme.retweetBackground, in: Capsule())
+            }
         }
     }
 }
