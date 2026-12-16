@@ -127,14 +127,18 @@ jobs:
           app["versionDate"] = now
           app["downloadURL"] = download
           app["size"] = size
-          app["versions"] = [{
+          # 只显示当前版本更新内容，历史版本保留在 versions 里（与知简一致）
+          current = {
               "version": f"0.1.{run}",
               "buildVersion": run,
               "date": now,
               "downloadURL": download,
               "size": size,
               "localizedDescription": notes or app.get("localizedDescription", ""),
-          }]
+          }
+          history = [v for v in app.get("versions", [])
+                     if v.get("version") != current["version"]]
+          app["versions"] = [current] + history[:9]
 
           with open("apps.json", "w", encoding="utf-8") as f:
               json.dump(source, f, ensure_ascii=False, indent=2)
