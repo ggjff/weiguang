@@ -3,6 +3,7 @@ import SwiftUI
 struct RootView: View {
     @Environment(SessionStore.self) private var session
     @State private var tab = 0
+    @State private var dockHidden = false
     @AppStorage(AppSettings.appearanceKey) private var appearance = "system"
 
     var body: some View {
@@ -64,9 +65,9 @@ struct RootView: View {
         ZStack(alignment: .bottom) {
             Group {
                 switch tab {
-                case 0: HomeView()
-                case 1: SearchView()
-                default: MeView()
+                case 0: HomeView(dockHidden: $dockHidden)
+                case 1: SearchView(dockHidden: $dockHidden)
+                default: MeView(dockHidden: $dockHidden)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -74,6 +75,10 @@ struct RootView: View {
             floatingTabBar
                 .padding(.horizontal, 16)
                 .padding(.bottom, 10)
+                .offset(y: dockHidden ? 110 : 0)
+                .opacity(dockHidden ? 0 : 1)
+                .animation(.easeInOut(duration: 0.25), value: dockHidden)
+                .allowsHitTesting(!(dockHidden))
         }
     }
 
